@@ -11,40 +11,40 @@ const TABS = [
     shot: 'portal-media.png',
     height: 710,
     label: 'Media',
-    title: 'Run every screen like signage',
+    title: 'Every screen. One portal.',
     points: ['Banners, video and a scrolling message', 'Scheduled media and playback order'],
   },
   {
     shot: 'portal-catalog.png',
     height: 900,
     label: 'Catalog',
-    title: 'Your whole catalog, in a browser',
+    title: 'Your catalog. All together.',
     points: ['Upload CSV, TXT or Excel', 'Search, add and edit items'],
   },
   {
     shot: 'portal-promos.png',
     height: 820,
     label: 'Promos',
-    title: 'Promos and special prices',
+    title: 'Offers worth a closer look.',
     points: ['Percent, amount, fixed or buy-and-take', 'Start and end dates'],
   },
   {
     shot: 'portal-design.png',
     height: 1460,
     label: 'Design',
-    title: 'One look on every terminal',
+    title: 'Your brand. On every screen.',
     points: ['Colours, logo size and timing', 'Live preview while you edit'],
   },
   {
     shot: 'portal-app-update.png',
     height: 720,
     label: 'App update',
-    title: 'Ship app updates from here',
+    title: 'The latest app. Everywhere.',
     points: ['Upload the APK with release notes', 'Terminals prompt to install'],
   },
 ];
 
-const FRAME = {left: 660, top: 150, width: 1180, chrome: 56, viewport: 700};
+const FRAME = {left: 714, top: 202, width: 1110, chrome: 58, viewport: 650};
 const SHOT_SCALE = FRAME.width / SHOT_W;
 
 export const portalTabStart = (i: number) => i * PORTAL_TAB;
@@ -58,12 +58,12 @@ export const Portal: React.FC = () => {
 
   return (
     <>
-      <div style={{position: 'absolute', left: 100, top: 150, width: 500}}>
+      <div style={{position: 'absolute', left: 96, top: 224, width: 540}}>
         <Rise delay={3} x={-40} y={0}>
-          <Kicker>Web portal</Kicker>
+          <Kicker>Central control</Kicker>
         </Rise>
 
-        <div style={{position: 'relative', height: 640, marginTop: 30}}>
+        <div style={{position: 'relative', height: 550, marginTop: 26}}>
           {TABS.map((tab, i) => {
             const start = portalTabStart(i);
             const end = start + PORTAL_TAB;
@@ -86,14 +86,15 @@ export const Portal: React.FC = () => {
                   transform: `translateX(${(1 - fadeIn) * -50}px)`,
                 }}
               >
-                <div style={{fontFamily: font.display, fontWeight: 700, fontSize: 64, lineHeight: 1.1, letterSpacing: -2}}>
+                <div style={{fontFamily: font.display, fontWeight: 600, fontSize: 70, lineHeight: 1.12, letterSpacing: -3}}>
                   {tab.title}
                 </div>
                 <div style={{marginTop: 34, display: 'flex', flexDirection: 'column', gap: 18}}>
                   {tab.points.map((point, j) => {
                     const p = interpolate(frame, [start + 7 + j * 4, start + 15 + j * 4], [0, 1], clamp);
                     return (
-                      <div key={j} style={{fontSize: 34, lineHeight: 1.3, color: color.muted, opacity: p, transform: `translateX(${(1 - p) * -24}px)`}}>
+                      <div key={j} style={{display: 'flex', gap: 14, fontSize: 29, lineHeight: 1.45, color: color.muted, opacity: p, transform: `translateX(${(1 - p) * -24}px)`}}>
+                        <span style={{color: color.blue}}>&#8599;</span>
                         {point}
                       </div>
                     );
@@ -109,10 +110,10 @@ export const Portal: React.FC = () => {
             const fill = interpolate(frame, [portalTabStart(i), portalTabStart(i) + PORTAL_TAB], [0, 1], clamp);
             return (
               <div key={i} style={{flex: 1}}>
-                <div style={{height: 6, borderRadius: 3, background: 'rgba(15,27,70,0.12)', overflow: 'hidden'}}>
+                <div style={{height: 3, background: color.panelBorder, overflow: 'hidden'}}>
                   <div style={{width: `${fill * 100}%`, height: '100%', background: color.blue}} />
                 </div>
-                <div style={{marginTop: 12, fontSize: 19, fontWeight: 600, whiteSpace: 'nowrap', color: i === active ? color.text : color.faint}}>
+                <div style={{marginTop: 14, fontSize: 17, fontWeight: 600, whiteSpace: 'nowrap', color: i === active ? color.blue : color.faint}}>
                   {tab.label}
                 </div>
               </div>
@@ -128,30 +129,31 @@ export const Portal: React.FC = () => {
           top: FRAME.top,
           width: FRAME.width,
           opacity: enter,
-          transform: `perspective(2600px) rotateY(${-5 - (1 - enter) * 9}deg) translateX(${(1 - enter) * 120}px)`,
+          transform: `perspective(2600px) rotateY(${-(1 - enter) * 7}deg) translateX(${(1 - enter) * 80}px)`,
           transformOrigin: '100% 50%',
-          borderRadius: 18,
+          borderRadius: 16,
           overflow: 'hidden',
           boxShadow: `${shadow.lifted}, 0 0 0 1.5px ${color.panelBorder}`,
         }}
       >
-        <div style={{height: FRAME.chrome, background: '#e4e9f4', display: 'flex', alignItems: 'center', padding: '0 14px'}}>
+        <div style={{height: FRAME.chrome, background: color.navy, display: 'flex', alignItems: 'center', gap: 20, padding: '0 22px'}}>
+          <div style={{display: 'flex', gap: 7}}>{['#7489a4', '#7489a4', '#ccf47b'].map((tone, i) => <span key={i} style={{width: 9, height: 9, borderRadius: '50%', background: tone}} />)}</div>
           <div
             style={{
               flex: 1,
               height: 34,
-              borderRadius: 17,
-              background: '#fff',
+              borderRadius: 6,
+              background: 'rgba(255,255,255,0.08)',
               display: 'flex',
               alignItems: 'center',
               padding: '0 18px',
               fontFamily: font.mono,
               fontWeight: 500,
               fontSize: 17,
-              color: color.muted,
+              color: '#b6c7dd',
             }}
           >
-            http://192.168.0.130:8000
+            Price Verifier Portal / Store management
           </div>
         </div>
         <div style={{position: 'relative', height: FRAME.viewport, background: '#eef1f6', overflow: 'hidden'}}>

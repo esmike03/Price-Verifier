@@ -5,7 +5,7 @@ export const BAR = 60;
 export const WIDTH = 1920;
 export const HEIGHT = 1080;
 
-// Frames two neighbouring scenes overlap while one slides out and the next in.
+// Frames two neighbouring scenes overlap during the soft vertical crossfade.
 export const XFADE = 12;
 
 const bars = {
@@ -16,6 +16,8 @@ const bars = {
   sync: 2,
   install: 2,
   outro: 2,
+  // White end card with the Newton Scanning Systems logo.
+  end: 2,
 } as const;
 
 export type SceneId = keyof typeof bars;

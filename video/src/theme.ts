@@ -25,15 +25,18 @@ export const font = {
 };
 
 export const color = {
-  bg: '#eef2fb',
+  bg: '#f5f7fa',
   panel: '#ffffff',
-  panelBorder: 'rgba(15,27,70,0.09)',
-  text: '#0b1533',
-  muted: '#4a587a',
-  faint: '#9aa5bf',
-  cyan: '#0891b2',
-  violet: '#7c3aed',
-  blue: '#2563eb',
+  panelBorder: 'rgba(20,39,65,0.12)',
+  text: '#142741',
+  muted: '#627086',
+  faint: '#94a1b2',
+  cyan: '#0d9dba',
+  violet: '#3559a7',
+  blue: '#245bea',
+  navy: '#10243d',
+  ice: '#e8effb',
+  lime: '#ccf47b',
   portalBlue: '#1766a6',
   yellow: '#fde047',
   red: '#ef4444',
@@ -43,6 +46,6 @@ export const color = {
 };
 
 export const shadow = {
-  card: '0 18px 44px rgba(28,45,100,0.12)',
-  lifted: '0 36px 80px rgba(28,45,100,0.2)',
+  card: '0 12px 30px rgba(20,39,65,0.06)',
+  lifted: '0 30px 70px rgba(20,39,65,0.16)',
 };

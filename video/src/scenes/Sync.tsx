@@ -6,15 +6,15 @@ import {Kicker, Rise, clamp} from '../ui';
 
 type Point = {x: number; y: number};
 
-const SERVER = {left: 110, top: 350, width: 540, height: 250};
+const SERVER = {left: 136, top: 442, width: 560, height: 250};
 const ORIGIN: Point = {x: SERVER.left + SERVER.width, y: SERVER.top + SERVER.height / 2};
 
-const DEVICE_SIZE = 380;
+const DEVICE_SIZE = 330;
 const ANCHORS = deviceAnchors(DEVICE_SIZE);
 const TERMINALS = [
-  {left: 1300, top: 14, shot: 'app-idle.png'},
-  {left: 1470, top: 346, shot: 'app-price.png'},
-  {left: 1300, top: 678, shot: 'app-promo.png'},
+  {left: 1260, top: 160, shot: 'app-idle.png'},
+  {left: 1470, top: 425, shot: 'app-price.png'},
+  {left: 1260, top: 666, shot: 'app-promo.png'},
 ];
 // Where a sync line meets each terminal: the left edge of its housing.
 const target = (t: {left: number; top: number}): Point => ({
@@ -48,12 +48,12 @@ export const Sync: React.FC = () => {
 
   return (
     <>
-      <div style={{position: 'absolute', left: 110, top: 96}}>
+      <div style={{position: 'absolute', left: 96, top: 194}}>
         <Rise delay={3} x={-40} y={0}>
-          <Kicker tone={color.green}>Sync</Kicker>
+          <Kicker>Connected by design</Kicker>
         </Rise>
-        <Rise delay={6} x={-50} y={0} style={{fontFamily: font.display, fontWeight: 700, fontSize: 78, letterSpacing: -2.5, marginTop: 20, whiteSpace: 'nowrap'}}>
-          One portal. Every terminal.
+        <Rise delay={6} y={24} style={{fontFamily: font.display, fontWeight: 600, fontSize: 78, letterSpacing: -3, marginTop: 26, lineHeight: 1.12}}>
+          One network.<br />Every terminal.
         </Rise>
       </div>
 
@@ -66,8 +66,8 @@ export const Sync: React.FC = () => {
               d={pathD(ORIGIN, target(t))}
               fill="none"
               stroke={color.blue}
-              strokeOpacity={0.4}
-              strokeWidth={3}
+              strokeOpacity={0.24}
+              strokeWidth={2}
               strokeLinecap="round"
               pathLength={1}
               strokeDasharray={`${draw} 1`}
@@ -91,13 +91,13 @@ export const Sync: React.FC = () => {
                 top: p.y,
                 transform: 'translate(-50%, -50%)',
                 opacity: fade,
-                padding: '8px 18px',
-                borderRadius: 999,
+                padding: '9px 15px',
+                borderRadius: 6,
                 background: color.blue,
                 color: '#fff',
                 fontFamily: font.mono,
                 fontWeight: 700,
-                fontSize: 19,
+                fontSize: 17,
                 whiteSpace: 'nowrap',
                 boxShadow: '0 8px 22px rgba(37,99,235,0.4)',
               }}
@@ -120,25 +120,25 @@ export const Sync: React.FC = () => {
           height: SERVER.height,
           boxSizing: 'border-box',
           padding: '34px 38px',
-          borderRadius: 28,
+          borderRadius: 20,
           background: color.panel,
           border: `1.5px solid ${color.panelBorder}`,
           boxShadow: shadow.lifted,
         }}
       >
         <div style={{display: 'flex', alignItems: 'center', gap: 20}}>
-          <div style={{width: 68, height: 68, borderRadius: 18, background: color.portalBlue, display: 'flex', alignItems: 'center', justifyContent: 'center'}}>
+          <div style={{width: 58, height: 58, flexShrink: 0, borderRadius: 14, background: color.navy, display: 'flex', alignItems: 'center', justifyContent: 'center'}}>
             <svg width={36} height={36} viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
               <rect x={3} y={4} width={18} height={7} rx={2} />
               <rect x={3} y={13} width={18} height={7} rx={2} />
             </svg>
           </div>
           <div>
-            <div style={{fontFamily: font.display, fontWeight: 700, fontSize: 36, letterSpacing: -0.5}}>Price Verifier Server</div>
+            <div style={{fontFamily: font.display, fontWeight: 600, fontSize: 31, letterSpacing: -0.8}}>Price Verifier Server</div>
             <div style={{marginTop: 4, fontSize: 24, color: color.muted}}>Web portal on your own network</div>
           </div>
         </div>
-        <div style={{marginTop: 30, padding: '16px 22px', borderRadius: 14, background: '#eef3ff', fontFamily: font.mono, fontWeight: 500, fontSize: 25, color: color.blue}}>
+        <div style={{marginTop: 30, padding: '16px 22px', borderRadius: 8, background: color.ice, fontFamily: font.mono, fontWeight: 500, fontSize: 23, color: color.blue}}>
           http://192.168.0.130:8000
         </div>
       </Rise>
@@ -164,12 +164,11 @@ export const Sync: React.FC = () => {
                 top: t.top + ANCHORS.bottom.y + 14,
                 opacity: enter,
                 padding: '8px 18px',
-                borderRadius: 999,
-                background: synced ? color.green : color.panel,
-                color: synced ? '#fff' : color.muted,
-                border: `1.5px solid ${synced ? color.green : color.panelBorder}`,
-                boxShadow: shadow.card,
-                fontSize: 21,
+                borderRadius: 6,
+                background: synced ? '#e5f5ed' : color.panel,
+                color: synced ? color.green : color.muted,
+                border: `1px solid ${synced ? '#b1ddc7' : color.panelBorder}`,
+                fontSize: 19,
                 fontWeight: 600,
                 whiteSpace: 'nowrap',
               }}
@@ -180,13 +179,13 @@ export const Sync: React.FC = () => {
         );
       })}
 
-      <div style={{position: 'absolute', left: 110, top: 680, width: 760, display: 'flex', flexDirection: 'column', gap: 26}}>
+      <div style={{position: 'absolute', left: 136, top: 738, width: 760, display: 'flex', flexDirection: 'column', gap: 20}}>
         {FACTS.map((fact, i) => (
           <Rise key={i} delay={18 + i * 12} x={-40} y={0} style={{display: 'flex', gap: 20, alignItems: 'center'}}>
-            <svg width={34} height={34} viewBox="0 0 24 24" fill="none" stroke={color.green} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round">
+            <svg width={26} height={26} viewBox="0 0 24 24" fill="none" stroke={color.blue} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
               <path d="M5 12.5l4.5 4.5L19 7.5" />
             </svg>
-            <div style={{fontSize: 38, fontWeight: 700}}>{fact}</div>
+            <div style={{fontSize: 29, fontWeight: 500}}>{fact}</div>
           </Rise>
         ))}
       </div>

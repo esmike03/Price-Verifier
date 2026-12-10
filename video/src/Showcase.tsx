@@ -1,5 +1,6 @@
 import React from 'react';
 import {AbsoluteFill, Audio, Sequence, staticFile} from 'remotion';
+import {CornerLogo, EndCard} from './scenes/EndCard';
 import {Install} from './scenes/Install';
 import {Intro} from './scenes/Intro';
 import {Outro} from './scenes/Outro';
@@ -8,10 +9,10 @@ import {SCAN_COUNT, ScanDemo, scanHit} from './scenes/ScanDemo';
 import {Stats} from './scenes/Stats';
 import {Sync} from './scenes/Sync';
 import {SCENES, SceneId, XFADE} from './timing';
-import {Background, Scene} from './ui';
+import {Background, FilmChrome, Scene} from './ui';
 import {VOICE_LINES, VOICE_VOLUME} from './voiceover';
 
-const ORDER: SceneId[] = ['intro', 'scan', 'stats', 'portal', 'sync', 'install', 'outro'];
+const ORDER: SceneId[] = ['intro', 'scan', 'stats', 'portal', 'sync', 'install', 'outro', 'end'];
 
 const content: Record<SceneId, React.ReactNode> = {
   intro: <Intro />,
@@ -21,6 +22,7 @@ const content: Record<SceneId, React.ReactNode> = {
   sync: <Sync />,
   install: <Install />,
   outro: <Outro duration={SCENES.outro.duration} />,
+  end: <EndCard />,
 };
 
 // The music sits lower under narration.
@@ -35,15 +37,22 @@ export const Showcase: React.FC<{music: boolean; voice: boolean}> = ({music, voi
 
     {ORDER.map((id, i) => {
       const {from, duration} = SCENES[id];
-      const last = i === ORDER.length - 1;
+      // The outro fades to white and cuts straight to the end card, so the
+      // outro does not slide out and the end card does not slide in.
+      const last = i === ORDER.length - 1 || id === 'outro';
       return (
         <Sequence key={id} name={id} from={from} durationInFrames={last ? duration : duration + XFADE}>
-          <Scene duration={duration} first={i === 0} last={last}>
+          <Scene duration={duration} first={i === 0 || id === 'end'} last={last}>
             {content[id]}
           </Scene>
         </Sequence>
       );
     })}
+
+    <Sequence name="corner-logo" durationInFrames={SCENES.end.from}>
+      <FilmChrome />
+      <CornerLogo fadeOutAt={SCENES.end.from} />
+    </Sequence>
 
     {music ? (
       <Audio src={staticFile('audio/music.wav')} volume={voice ? MUSIC_VOLUME_UNDER_VOICE : MUSIC_VOLUME} />
@@ -57,7 +66,7 @@ export const Showcase: React.FC<{music: boolean; voice: boolean}> = ({music, voi
         ))
       : null}
 
-    {ORDER.slice(1).map((id) => (
+    {ORDER.slice(1, -1).map((id) => (
       <Sequence key={id} name={`whoosh-${id}`} from={SCENES[id].from - 8} durationInFrames={30}>
         <Audio src={staticFile('audio/whoosh.wav')} volume={0.32 * (voice ? SFX_UNDER_VOICE : 1)} />
       </Sequence>

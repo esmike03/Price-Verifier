@@ -27,7 +27,7 @@
 	respond @missing "Not found" 404
 
 	request_body {
-		max_size 140MB
+		max_size 2100MB
 	}
 
 	# PHP pages run in FrankenPHP; catalog.csv, media and the APK are served as files.

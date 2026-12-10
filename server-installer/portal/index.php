@@ -6,6 +6,10 @@ const SCHEDULE_MEDIA_INDEX_FILE = __DIR__ . '/scheduled-media.txt';
 const APP_UPDATE_INFO_FILE = __DIR__ . '/app-update-info.json';
 const MEDIA_ORDER_FILE = __DIR__ . '/media-order.txt';
 const CATALOG_PAGE_SIZE = 50;
+// Largest idle or scheduled video (and scheduled image) a single upload may be.
+// The scanner app accepts media up to the same size (LanSync.MAX_MEDIA_BYTES);
+// php.ini/.user.ini and the Caddyfile must allow at least this much too.
+const MAX_VIDEO_BYTES = 1024 * 1024 * 1024;
 // Extra catalog header names added in the portal (Catalog > Column names).
 const CATALOG_COLUMNS_FILE = __DIR__ . '/catalog-columns.json';
 // The current "sync now" request and what each scanner last reported. A .php
@@ -866,7 +870,7 @@ function slots(): array
             'example' => 'Any JPG, PNG, or MP4 can be uploaded: it is named automatically to play for one month from today. To change the end date or the seconds per turn, rename it. 000_010126_20.mp4 stays active through January 1, 2026 and displays for 20 seconds per turn. The 3-character code is optional. A file uploaded with a name already in this format keeps it.',
             'accept' => '.jpg,.jpeg,.png,.mp4,image/jpeg,image/png,video/mp4',
             'files' => [],
-            'max' => 100 * 1024 * 1024,
+            'max' => MAX_VIDEO_BYTES,
             'multiple' => true,
         ],
         'video' => [
@@ -874,7 +878,7 @@ function slots(): array
             'hint' => 'MP4, compressed if ffmpeg is available',
             'accept' => '.mp4,video/mp4',
             'files' => ['video.mp4'],
-            'max' => 100 * 1024 * 1024,
+            'max' => MAX_VIDEO_BYTES,
         ],
         'marquee' => [
             'label' => 'Scrolling message',
@@ -888,6 +892,9 @@ function slots(): array
 
 function humanBytes(int $bytes): string
 {
+    if ($bytes >= 1024 * 1024 * 1024) {
+        return rtrim(rtrim(number_format($bytes / (1024 * 1024 * 1024), 1), '0'), '.') . ' GB';
+    }
     if ($bytes >= 1024 * 1024) {
         return number_format($bytes / (1024 * 1024), 1) . ' MB';
     }
@@ -895,6 +902,44 @@ function humanBytes(int $bytes): string
         return number_format($bytes / 1024, 1) . ' KB';
     }
     return $bytes . ' B';
+}
+
+/** A php.ini size such as "1024M" or "2G" in bytes; 0 when unset or unlimited. */
+function iniBytes(string $key): int
+{
+    $value = trim((string) ini_get($key));
+    if ($value === '' || !preg_match('/^(\d+)\s*([kmg]?)/i', $value, $m)) {
+        return 0;
+    }
+    $bytes = (int) $m[1];
+    switch (strtolower($m[2])) {
+        case 'g':
+            $bytes *= 1024;
+            // no break
+        case 'm':
+            $bytes *= 1024;
+            // no break
+        case 'k':
+            $bytes *= 1024;
+    }
+    return $bytes;
+}
+
+/**
+ * The largest file this slot can really take: its own limit, lowered to what
+ * PHP allows here. On shared hosting .user.ini may be ignored or capped, so the
+ * portal shows (and enforces) the limit that actually applies.
+ */
+function uploadLimit(array $slot): int
+{
+    $limit = (int) $slot['max'];
+    foreach (['upload_max_filesize', 'post_max_size'] as $key) {
+        $ini = iniBytes($key);
+        if ($ini > 0) {
+            $limit = min($limit, $ini);
+        }
+    }
+    return $limit;
 }
 
 function currentFiles(array $slot): array
@@ -1077,6 +1122,9 @@ function optimizeUpload(string $slotKey, string $targetName, string $path): arra
         }
     }
     if ($ext === 'mp4') {
+        // Re-encoding a video of several hundred MB takes minutes; on Windows the
+        // time ffmpeg runs counts against max_execution_time.
+        @set_time_limit(1800);
         $optimized = optimizeVideoUpload($path);
         if ($optimized !== null) {
             return ['path' => $optimized, 'compressed' => true];
@@ -4576,6 +4624,13 @@ $slots = slots();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     try {
+        // A request over post_max_size arrives with no fields at all, which would
+        // otherwise read as an expired session.
+        $postLimit = iniBytes('post_max_size');
+        if (!$_POST && !$_FILES && $postLimit > 0 && (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > $postLimit) {
+            throw new RuntimeException('The upload is larger than this server accepts in one go ('
+                . humanBytes($postLimit) . '). Upload fewer or smaller files at a time.');
+        }
         requireCsrf();
         $action = isset($_POST['action']) ? (string) $_POST['action'] : '';
 
@@ -4930,8 +4985,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 throw new RuntimeException(uploadError((int) $upload['error']));
             }
             $size = (int) $upload['size'];
-            if ($size <= 0 || $size > $slot['max']) {
-                throw new RuntimeException('Each file must be smaller than ' . humanBytes($slot['max']) . '.');
+            if ($size <= 0 || $size > uploadLimit($slot)) {
+                throw new RuntimeException('Each file must be smaller than ' . humanBytes(uploadLimit($slot)) . '.');
             }
             $tempPath = (string) $upload['tmp_name'];
             $originalName = (string) $upload['name'];
@@ -5259,7 +5314,7 @@ $forcedTab = ($editingItem || $catalogQuery !== '') ? 'catalog' : ($editingPromo
                         <div class="card-body">
                             <div class="card-meta">
                                 <span class="tag neutral"><?= h($slot['hint']) ?></span>
-                                <span class="subtle">Max <?= h(humanBytes((int) $slot['max'])) ?></span>
+                                <span class="subtle">Max <?= h(humanBytes(uploadLimit($slot))) ?></span>
                             </div>
                             <?php if (!$files): ?>
                                 <div class="file-empty">Nothing uploaded yet</div>

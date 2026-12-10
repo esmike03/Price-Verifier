@@ -6,6 +6,8 @@
   "scripts": {
     "studio": "remotion studio src/index.ts",
     "audio": "node scripts/make-audio.mjs",
+    "check": "tsc --noEmit",
+    "preview": "node scripts/render-preview.mjs",
     "render": "remotion render src/index.ts Showcase out/price-verifier-showcase.mp4",
     "still": "remotion still src/index.ts Showcase"
   },
@@ -16,6 +18,8 @@
     "remotion": "^4.0.534"
   },
   "devDependencies": {
+    "@remotion/bundler": "^4.0.534",
+    "@remotion/renderer": "^4.0.534",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "typescript": "^7.0.2"

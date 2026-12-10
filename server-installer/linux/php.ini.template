@@ -3,10 +3,10 @@
 expose_php = Off
 memory_limit = 256M
 max_execution_time = 180
-max_input_time = 180
+max_input_time = 1800
 file_uploads = On
-upload_max_filesize = 128M
-post_max_size = 132M
+upload_max_filesize = 1024M
+post_max_size = 2048M
 max_file_uploads = 50
 display_errors = Off
 log_errors = On

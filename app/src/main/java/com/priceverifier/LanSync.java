@@ -73,6 +73,20 @@ final class LanSync {
         }
     }
 
+    /** A media download streamed straight to its file. */
+    private static final class FileFetch {
+        /** The new file is in place. */
+        final boolean saved;
+        final String lastModified;
+        final boolean reached;
+
+        FileFetch(boolean saved, String lastModified, boolean reached) {
+            this.saved = saved;
+            this.lastModified = lastModified;
+            this.reached = reached;
+        }
+    }
+
     private static final class CatalogFetch {
         final ProductImportResult result;
         final String lastModified;
@@ -101,6 +115,13 @@ final class LanSync {
     private static final int CONNECT_TIMEOUT_MS = 8000;
     private static final int READ_TIMEOUT_MS = 120000;
     private static final int MAX_BYTES = 100 * 1024 * 1024;
+    /**
+     * Largest idle video or scheduled media file synced from the server; the
+     * portal's MAX_VIDEO_BYTES. Media is streamed to storage, never held in memory.
+     */
+    private static final long MAX_MEDIA_BYTES = 1024L * 1024L * 1024L;
+    /** Storage left free after a media download, so the device never fills up. */
+    private static final long MIN_FREE_BYTES_AFTER_MEDIA = 64L * 1024L * 1024L;
     private static final String MEDIA_MANIFEST_MARKER = "# price-verifier-media-manifest";
 
     private final ProductDatabase database;
@@ -233,11 +254,11 @@ final class LanSync {
         }
         if (syncVideos) {
             String videoLastModified = forceRefresh ? "" : settings.getLastModified("video");
-            Fetch videoFetch = fetch(base + "video.mp4", videoLastModified);
+            FileFetch videoFetch = fetchToFile(base + "video.mp4", videoLastModified,
+                    settings.videoFile(), true);
             if (videoFetch != null) {
                 serverReached = serverReached || videoFetch.reached;
-                if (videoFetch.data != null && isMp4(videoFetch.data)
-                        && writeFile(videoFetch.data, settings.videoFile())) {
+                if (videoFetch.saved) {
                     videoSynced = true;
                     settings.setVideoPlaybackError("");
                     if (videoFetch.lastModified != null) {
@@ -460,6 +481,106 @@ final class LanSync {
         }
     }
 
+    /**
+     * Downloads a media file (up to MAX_MEDIA_BYTES) straight to storage: into a
+     * ".part" file beside the target, which replaces the target only once the
+     * download is complete, so a video that is playing is never cut short and a
+     * failed download leaves the previous file in place. Returns null when the
+     * file is not on the server or the server could not be reached, like fetch().
+     */
+    private static FileFetch fetchToFile(String url, String ifModifiedSince, File target,
+                                         boolean requireMp4) {
+        HttpURLConnection conn = null;
+        File part = new File(target.getParentFile(), target.getName() + ".part");
+        try {
+            conn = (HttpURLConnection) new URL(url).openConnection();
+            conn.setConnectTimeout(CONNECT_TIMEOUT_MS);
+            conn.setReadTimeout(READ_TIMEOUT_MS);
+            conn.setRequestMethod("GET");
+            if (ifModifiedSince != null && !ifModifiedSince.isEmpty()) {
+                conn.setRequestProperty("If-Modified-Since", ifModifiedSince);
+            }
+            int code = conn.getResponseCode();
+            if (code == HttpURLConnection.HTTP_NOT_MODIFIED) {
+                return new FileFetch(false, ifModifiedSince, true);
+            }
+            if (code == HttpURLConnection.HTTP_NOT_FOUND) {
+                return null;
+            }
+            if (code != HttpURLConnection.HTTP_OK) {
+                return new FileFetch(false, null, true);
+            }
+            if (isHtmlReply(conn)) {
+                return null;    // the server's own page, not the file: same as "not found"
+            }
+            long length = contentLength(conn);
+            File dir = target.getParentFile();
+            long existing = target.exists() ? target.length() : 0L;
+            if (length > MAX_MEDIA_BYTES || (length > 0 && dir != null
+                    && dir.getUsableSpace() + existing < length + MIN_FREE_BYTES_AFTER_MEDIA)) {
+                return new FileFetch(false, null, true);    // too big, or no room for it
+            }
+            String lastMod = conn.getHeaderField("Last-Modified");
+            long total = 0L;
+            byte[] head = new byte[12];
+            int headRead = 0;
+            try (InputStream in = conn.getInputStream();
+                 FileOutputStream out = new FileOutputStream(part)) {
+                byte[] buffer = new byte[64 * 1024];
+                int read;
+                while ((read = in.read(buffer)) != -1) {
+                    if (headRead < head.length) {
+                        int copy = Math.min(read, head.length - headRead);
+                        System.arraycopy(buffer, 0, head, headRead, copy);
+                        headRead += copy;
+                    }
+                    total += read;
+                    if (total > MAX_MEDIA_BYTES) {
+                        return new FileFetch(false, null, true);
+                    }
+                    out.write(buffer, 0, read);
+                }
+                out.getFD().sync();
+            }
+            if (total <= 0 || (length >= 0 && total != length)
+                    || (requireMp4 && !isMp4(java.util.Arrays.copyOf(head, headRead)))) {
+                return new FileFetch(false, null, true);    // empty, cut short, or not a video
+            }
+            if (!part.renameTo(target)) {
+                // Some storage will not rename over an existing file.
+                //noinspection ResultOfMethodCallIgnored
+                target.delete();
+                if (!part.renameTo(target)) {
+                    return new FileFetch(false, null, true);
+                }
+            }
+            return new FileFetch(true, lastMod, true);
+        } catch (IOException ex) {
+            return null;
+        } finally {
+            if (conn != null) {
+                conn.disconnect();
+            }
+            if (part.exists()) {
+                //noinspection ResultOfMethodCallIgnored
+                part.delete();
+            }
+        }
+    }
+
+    /** The Content-Length header, or -1 when the server did not send one. */
+    private static long contentLength(HttpURLConnection conn) {
+        String header = conn.getHeaderField("Content-Length");
+        if (header == null) {
+            return -1L;
+        }
+        try {
+            return Long.parseLong(header.trim());
+        } catch (NumberFormatException ignored) {
+            return -1L;
+        }
+    }
+
     private CatalogFetch fetchCatalog(String url, String ifModifiedSince) throws Exception {
         HttpURLConnection conn = null;
         File temp = settings.catalogDownloadFile();
@@ -547,8 +668,8 @@ final class LanSync {
             if (!forceRefresh && target.exists() && target.length() == entry.size && entry.size > 0) {
                 continue;
             }
-            Fetch mediaFetch = fetch(base + encodePath(entry.name), "");
-            if (mediaFetch != null && mediaFetch.data != null && writeFile(mediaFetch.data, target)) {
+            FileFetch mediaFetch = fetchToFile(base + encodePath(entry.name), "", target, false);
+            if (mediaFetch != null && mediaFetch.saved) {
                 changed = true;
             }
         }
@@ -591,7 +712,7 @@ final class LanSync {
             }
             try {
                 long size = Long.parseLong(parts[1].trim());
-                if (size > 0 && size <= MAX_BYTES) {
+                if (size > 0 && size <= MAX_MEDIA_BYTES) {
                     entries.add(new MediaEntry(name, size));
                 }
             } catch (NumberFormatException ignored) {

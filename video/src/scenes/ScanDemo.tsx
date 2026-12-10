@@ -1,23 +1,24 @@
 import React from 'react';
-import {Easing, interpolate, random, spring, useCurrentFrame, useVideoConfig} from 'remotion';
+import {Easing, interpolate, spring, useCurrentFrame, useVideoConfig} from 'remotion';
 import {Device, PopShot, Shot, deviceAnchors} from '../Device';
-import {color, font, shadow} from '../theme';
+import {color, font} from '../theme';
 import {SCAN_HIT, SCAN_IDLE, SCAN_STEP} from '../timing';
+import {PRODUCT_W, Product, ProductKind, barcodeLine} from '../Products';
 import {Kicker, Rise, clamp} from '../ui';
 
-const SCANS = [
-  {name: 'Baking Soda', code: '480653306059', shot: 'app-price.png'},
-  {name: 'Baking Soda', code: '480653306059', shot: 'app-promo.png'},
-  {name: 'Clear Coffee Mug', code: '0000000069083', shot: 'app-b1t1.png'},
-  {name: 'Krematop', code: '0000049680218', shot: 'app-special.png'},
+const SCANS: {kind: ProductKind; code: string; shot: string}[] = [
+  {kind: 'box', code: '480653306059', shot: 'app-price.png'},
+  {kind: 'box', code: '480653306059', shot: 'app-promo.png'},
+  {kind: 'mug', code: '0000000069083', shot: 'app-b1t1.png'},
+  {kind: 'pouch', code: '0000049680218', shot: 'app-special.png'},
 ];
 
 const STEPS = [
-  {pill: 'Idle ads', title: 'Your ads, between scans', body: 'Banners, videos and a scrolling message.'},
-  {pill: 'Price', title: 'Scan. Price. Instantly.', body: 'Looked up on the device. Works offline.'},
-  {pill: 'Promo', title: 'Promos show up on their own', body: 'Percent off, amount off or a fixed price.'},
-  {pill: 'Buy 1 Take 1', title: 'Bundle deals, front and centre', body: 'Buy 1 Take 1, right on the price screen.'},
-  {pill: 'Special price', title: 'Was. Now. You save.', body: 'Special prices with the savings spelled out.'},
+  {pill: 'Idle media', title: 'More than a price screen.', body: 'Your banners, videos and messages. Between every scan.'},
+  {pill: 'Price', title: 'One scan. A clear answer.', body: 'Instant price lookups, right on the device. Even offline.'},
+  {pill: 'Promos', title: 'Every offer. Right on screen.', body: 'Percent off, amount off or a fixed price. Applied automatically.'},
+  {pill: 'Buy 1 Take 1', title: 'A great deal. Easy to see.', body: 'Buy 1 Take 1 offers, displayed with the price.'},
+  {pill: 'Special price', title: 'Was. Now. You save.', body: 'Special prices with the savings clearly spelled out.'},
 ];
 
 export const scanStart = (k: number) => SCAN_IDLE + k * SCAN_STEP;
@@ -26,32 +27,15 @@ export const SCAN_COUNT = SCANS.length;
 
 const stepStart = (i: number) => (i === 0 ? 0 : scanHit(i - 1));
 
-const DEVICE = {size: 1050, left: -103, top: -75};
-const CARD = {width: 300, height: 176, top: 856};
+const DEVICE = {size: 900, left: -35, top: 55};
+// Resting top edge of the item held under the scanner.
+const ITEM_TOP = 728;
+const ITEM_SCALE = 0.72;
+const TILT = -3;
 // Frames into a scan step at which the laser switches on and the card leaves.
 const LASER_ON = 8;
 const CARD_EXIT = SCAN_STEP - 16;
 const CARD_GONE = SCAN_STEP - 2;
-
-// Decorative bars seeded from the barcode digits (not a scannable symbol).
-const Barcode: React.FC<{code: string}> = ({code}) => {
-  const bars: {x: number; w: number}[] = [];
-  let x = 0;
-  for (let i = 0; x < 232; i++) {
-    const w = 2 + Math.floor(random(`${code}-w-${i}`) * 3) * 2;
-    const gap = 2 + Math.floor(random(`${code}-g-${i}`) * 3) * 2;
-    if (x + w > 236) break;
-    bars.push({x, w});
-    x += w + gap;
-  }
-  return (
-    <svg width={236} height={66} style={{display: 'block'}}>
-      {bars.map((b) => (
-        <rect key={b.x} x={b.x} y={0} width={b.w} height={66} fill="#0f172a" />
-      ))}
-    </svg>
-  );
-};
 
 const ProductCard: React.FC<{k: number; ledX: number; ledY: number}> = ({k, ledX, ledY}) => {
   const frame = useCurrentFrame();
@@ -59,15 +43,16 @@ const ProductCard: React.FC<{k: number; ledX: number; ledY: number}> = ({k, ledX
   const local = frame - scanStart(k);
   if (local < 0 || local > CARD_GONE) return null;
 
+  const {kind, code} = SCANS[k];
   const enter = spring({frame: local, fps, config: {damping: 17, mass: 0.5}});
   const exit = interpolate(local, [CARD_EXIT, CARD_GONE], [0, 1], {...clamp, easing: Easing.in(Easing.cubic)});
-  const top = CARD.top + (1 - enter) * 280 + exit * 280;
-  const left = ledX - CARD.width / 2;
+  const top = ITEM_TOP + (1 - enter) * 340 + exit * 340;
+  const left = ledX - PRODUCT_W / 2;
   const read = local >= SCAN_HIT;
   const laser = local >= LASER_ON && local < SCAN_HIT + 2;
-  const beamY = top + 100;
   const flicker = 0.75 + 0.25 * Math.sin(local * 2.3);
   const okPulse = interpolate(local, [SCAN_HIT, SCAN_HIT + 5, SCAN_HIT + 24], [0, 1, 0], clamp);
+  const line = barcodeLine(kind);
 
   return (
     <>
@@ -80,7 +65,7 @@ const ProductCard: React.FC<{k: number; ledX: number; ledY: number}> = ({k, ledX
             </linearGradient>
           </defs>
           <polygon
-            points={`${ledX - 26},${ledY + 14} ${ledX + 26},${ledY + 14} ${left + CARD.width - 22},${beamY} ${left + 22},${beamY}`}
+            points={`${ledX - 26},${ledY + 14} ${ledX + 26},${ledY + 14} ${ledX + (line.x2 - PRODUCT_W / 2) * ITEM_SCALE},${top + line.y * ITEM_SCALE} ${ledX + (line.x1 - PRODUCT_W / 2) * ITEM_SCALE},${top + line.y * ITEM_SCALE}`}
             fill={`url(#beam-${k})`}
           />
         </svg>
@@ -90,48 +75,18 @@ const ProductCard: React.FC<{k: number; ledX: number; ledY: number}> = ({k, ledX
           position: 'absolute',
           left,
           top,
-          width: CARD.width,
-          height: CARD.height,
-          borderRadius: 18,
-          background: '#fff',
-          border: `1.5px solid ${color.panelBorder}`,
-          boxShadow: `${shadow.lifted}, 0 0 0 ${4 * okPulse}px ${color.led}, 0 0 ${44 * okPulse}px ${color.led}`,
-          transform: `rotate(${-3 + (1 - enter) * -6}deg)`,
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: 8,
+          transform: `rotate(${TILT + (1 - enter) * -6}deg) scale(${ITEM_SCALE})`,
+          transformOrigin: '50% 0',
+          filter: `drop-shadow(0 30px 36px rgba(28,45,100,0.28)) drop-shadow(0 0 ${2 + 26 * okPulse}px rgba(0,230,118,${okPulse}))`,
         }}
       >
-        <div style={{fontWeight: 700, fontSize: 22, color: '#0f172a'}}>{SCANS[k].name}</div>
-        <div style={{position: 'relative'}}>
-          <Barcode code={SCANS[k].code} />
-          {laser ? (
-            <div
-              style={{
-                position: 'absolute',
-                left: -18,
-                right: -18,
-                top: 30,
-                height: 4,
-                borderRadius: 2,
-                background: color.red,
-                opacity: flicker,
-                boxShadow: `0 0 18px 4px ${color.red}`,
-              }}
-            />
-          ) : null}
-        </div>
-        <div style={{fontFamily: font.mono, fontWeight: 500, fontSize: 17, letterSpacing: 2, color: '#334155'}}>
-          {SCANS[k].code}
-        </div>
+        <Product kind={kind} code={code} id={`item-${k}`} laser={laser ? flicker : null} />
         {read ? (
           <div
             style={{
               position: 'absolute',
-              right: -16,
-              top: -16,
+              right: -8,
+              top: -8,
               width: 48,
               height: 48,
               borderRadius: 24,
@@ -171,6 +126,10 @@ export const ScanDemo: React.FC = () => {
 
   return (
     <>
+      <div style={{position: 'absolute', left: 96, top: 168, width: 660, height: 796, borderRadius: 32, background: color.ice, overflow: 'hidden'}}>
+        <div style={{position: 'absolute', width: 590, height: 590, left: 35, top: 85, border: '1px solid rgba(36,91,234,0.15)', borderRadius: '50%'}} />
+        <div style={{position: 'absolute', right: 26, bottom: 28, fontFamily: font.mono, fontSize: 15, color: color.blue, letterSpacing: 2}}>SCAN &amp; CHECK</div>
+      </div>
       <Device size={DEVICE.size} flash={flash} style={{left: DEVICE.left, top: DEVICE.top + float}}>
         <Shot name="app-idle.png" />
         {SCANS.map((s, k) => (
@@ -178,16 +137,18 @@ export const ScanDemo: React.FC = () => {
         ))}
       </Device>
 
-      {SCANS.map((_, k) => (
-        <ProductCard key={k} k={k} ledX={ledX} ledY={ledY} />
-      ))}
+      <div style={{position: 'absolute', inset: 0, clipPath: 'inset(168px 1164px 116px 96px round 32px)'}}>
+        {SCANS.map((_, k) => (
+          <ProductCard key={k} k={k} ledX={ledX} ledY={ledY} />
+        ))}
+      </div>
 
-      <div style={{position: 'absolute', left: 900, top: 262, width: 900}}>
+      <div style={{position: 'absolute', left: 846, top: 254, width: 924}}>
         <Rise delay={4} x={40} y={0}>
-          <Kicker tone={color.violet}>On the sales floor</Kicker>
+          <Kicker>Made for the sales floor</Kicker>
         </Rise>
 
-        <div style={{position: 'relative', height: 340, marginTop: 30}}>
+        <div style={{position: 'relative', height: 364, marginTop: 38}}>
           {STEPS.map((s, i) => {
             const start = stepStart(i);
             const end = i + 1 < STEPS.length ? stepStart(i + 1) : Infinity;
@@ -207,16 +168,16 @@ export const ScanDemo: React.FC = () => {
                   transform: `translateX(${(1 - fadeIn) * 50}px)`,
                 }}
               >
-                <div style={{fontFamily: font.display, fontWeight: 700, fontSize: 84, lineHeight: 1.08, letterSpacing: -2.5}}>
+                <div style={{fontFamily: font.display, fontWeight: 600, fontSize: 86, maxWidth: 850, lineHeight: 1.12, letterSpacing: -3.8}}>
                   {s.title}
                 </div>
-                <div style={{marginTop: 26, fontSize: 38, lineHeight: 1.4, color: color.muted}}>{s.body}</div>
+                <div style={{marginTop: 28, fontSize: 33, maxWidth: 800, lineHeight: 1.5, color: color.muted}}>{s.body}</div>
               </div>
             );
           })}
         </div>
 
-        <Rise delay={12} style={{display: 'flex', flexWrap: 'wrap', gap: 14, marginTop: 30, width: 900}}>
+        <Rise delay={12} style={{display: 'flex', gap: 16, marginTop: 38, width: 900}}>
           {STEPS.map((s, i) => {
             const active = i === step;
             const done = i < step;
@@ -224,17 +185,16 @@ export const ScanDemo: React.FC = () => {
               <div
                 key={i}
                 style={{
-                  padding: '14px 26px',
-                  borderRadius: 999,
-                  fontSize: 26,
-                  fontWeight: 600,
+                  flex: 1,
+                  padding: '20px 0 0',
+                  fontSize: 21,
+                  fontWeight: active ? 700 : 500,
                   whiteSpace: 'nowrap',
-                  background: active ? color.yellow : color.panel,
-                  color: active ? '#1c1503' : done ? color.text : color.faint,
-                  border: `1.5px solid ${active ? '#eab308' : color.panelBorder}`,
-                  boxShadow: active ? '0 10px 30px rgba(234,179,8,0.35)' : 'none',
+                  color: active ? color.blue : done ? color.text : color.faint,
+                  borderTop: `3px solid ${active ? color.blue : done ? '#9cb0cf' : color.panelBorder}`,
                 }}
               >
+                <div style={{fontFamily: font.mono, fontSize: 16, marginBottom: 12}}>{String(i + 1).padStart(2, '0')}</div>
                 {s.pill}
               </div>
             );

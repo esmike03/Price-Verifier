@@ -90,7 +90,7 @@ The offline installers include runtimes, preserve portal data on upgrade, and co
 
 The app checks in every five seconds. The portal normally marks such a device offline after three missed intervals. Remote requests support items, images, videos, app update or everything. The portal stores one latest request shared by the scanners, rather than a per-device command queue.
 
-The app uses `Last-Modified`/`If-Modified-Since` to skip unchanged files. Catalog downloads are streamed to a temporary file and checked for incomplete content before import. Optional media downloads use an in-memory byte buffer. The app limits catalog/media downloads to 100 MB, while portal upload settings permit individual files up to 128 MB.
+The app uses `Last-Modified`/`If-Modified-Since` to skip unchanged files. Catalog downloads are streamed to a temporary file and checked for incomplete content before import. The idle video and scheduled media are streamed to a `.part` file, checked against `Content-Length` (and the MP4 signature for the idle video), then renamed over the old file, so a playing video is never cut short. The catalog and small files are limited to 100 MB; videos and scheduled media to 1 GB, matching the portal's `MAX_VIDEO_BYTES` (PHP `upload_max_filesize = 1024M`, `post_max_size = 2048M`, Caddy `max_size 2100MB`).
 
 ## Findings relevant to modifications
 
@@ -108,7 +108,7 @@ These are source observations and expected consequences; the failure scenarios h
 
 6. **Media failures can be hidden by an overall successful sync.** Optional download errors can leave old media in place, while another successful server response permits `LanSync.run()` to update the last-sync time and return normally. Remote completion reports can therefore show success without every requested asset having updated.
 
-7. **Large video uploads can exceed the app's download limit or strain memory.** The 128 MB server upload limit is higher than Android's 100 MB media limit. Media downloads buffer the complete content, then obtain a byte-array copy; this deserves device testing if larger video support is requested.
+7. **Very large videos still need device testing.** Videos up to 1 GB upload and sync without being held in memory, and a download is skipped when the device would have less than 64 MB free afterwards. Playback of large, high-bitrate files depends on the tablet's decoder; the portal re-encodes to 720p when ffmpeg is available. On cPanel hosting the host may cap the `.user.ini` limits; the portal shows the limit that actually applies.
 
 8. **Device status is identified by serial, without endpoint authentication.** `outputDevicePoll()` checks serial syntax but does not authenticate the terminal or validate its serial against the Android allowlist. A caller able to reach the endpoint can submit a check-in or completion under an arbitrary valid serial. The compiled Android allowlist controls app use, not server endpoint identity.
 

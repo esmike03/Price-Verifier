@@ -1,6 +1,6 @@
 // Synthesizes the showcase soundtrack and sound effects into public/audio/.
 // Everything is generated from scratch, so there is no third-party licence.
-// The arrangement follows the scene layout in src/timing.ts (21 bars, 120 BPM).
+// The arrangement follows the scene layout in src/timing.ts (23 bars, 120 BPM).
 import {mkdirSync, writeFileSync} from 'node:fs';
 import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -9,7 +9,7 @@ const SR = 44100;
 const BPM = 120;
 const BEAT = 60 / BPM;
 const BAR = BEAT * 4;
-const BARS = 21;
+const BARS = 23;
 const outDir = join(dirname(fileURLToPath(import.meta.url)), '..', 'public', 'audio');
 mkdirSync(outDir, {recursive: true});
 
@@ -123,7 +123,7 @@ const CHORDS = [
 const FINAL = {bass: 48, pad: [55, 60, 62, 64, 67]};
 const ARP = [0, 2, 1, 3, 2, 3, 1, 2];
 
-// Which layers play in each bar (scene boundaries: 3, 8, 10, 15, 17, 19).
+// Which layers play in each bar (scene boundaries: 3, 8, 10, 15, 17, 19, 21).
 const layers = (bar) => ({
   arp: bar < BARS - 1,
   bass: bar >= 3 && bar < 19,

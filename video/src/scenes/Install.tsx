@@ -6,13 +6,13 @@ import {Chip, Kicker, Rise, clamp} from '../ui';
 // A stylised installer run. The steps mirror server-installer/README-install.txt.
 const LINES: {at: number; text: string; tone?: string; ok?: boolean; typed?: boolean}[] = [
   {at: 10, text: 'install.cmd', typed: true},
-  {at: 26, text: 'Port [8000]:', tone: color.muted},
-  {at: 33, text: 'Installing to C:\\PriceVerifier', tone: color.muted},
+  {at: 26, text: 'Port [8000]:', tone: '#94aac6'},
+  {at: 33, text: 'Installing to C:\\PriceVerifier', tone: '#94aac6'},
   {at: 41, text: 'Starts automatically at boot', ok: true},
   {at: 48, text: 'Firewall: local network only', ok: true},
   {at: 55, text: 'Existing data kept on upgrade', ok: true},
-  {at: 64, text: 'Enter this address on the scanners:', tone: color.muted},
-  {at: 69, text: 'http://192.168.0.130:8000', tone: color.blue},
+  {at: 64, text: 'Enter this address on the scanners:', tone: '#94aac6'},
+  {at: 69, text: 'http://192.168.0.130:8000', tone: '#89b6ff'},
 ];
 const TYPE_FRAMES = 12;
 
@@ -27,14 +27,14 @@ export const Install: React.FC = () => {
 
   return (
     <>
-      <div style={{position: 'absolute', left: 110, top: 110, width: 900}}>
+      <div style={{position: 'absolute', left: 96, top: 194, width: 950}}>
         <Rise delay={3} x={-40} y={0}>
-          <Kicker tone={color.violet}>Server setup</Kicker>
+          <Kicker>Simple to deploy</Kicker>
         </Rise>
-        <Rise delay={6} x={-50} y={0} style={{fontFamily: font.display, fontWeight: 700, fontSize: 88, letterSpacing: -3, marginTop: 20, whiteSpace: 'nowrap'}}>
+        <Rise delay={6} y={24} style={{fontFamily: font.display, fontWeight: 600, fontSize: 84, letterSpacing: -3.5, marginTop: 26, whiteSpace: 'nowrap'}}>
           Up in minutes.
         </Rise>
-        <Rise delay={10} x={-40} y={0} style={{fontSize: 36, color: color.muted, marginTop: 16}}>
+        <Rise delay={10} y={20} style={{fontSize: 32, color: color.muted, marginTop: 16}}>
           Offline installer. Nothing else to download.
         </Rise>
       </div>
@@ -44,32 +44,33 @@ export const Install: React.FC = () => {
         y={50}
         style={{
           position: 'absolute',
-          left: 110,
-          top: 430,
+          left: 96,
+          top: 448,
           width: 880,
-          height: 500,
-          borderRadius: 20,
+          height: 490,
+          borderRadius: 16,
           overflow: 'hidden',
-          background: color.panel,
+          background: color.navy,
           border: `1.5px solid ${color.panelBorder}`,
           boxShadow: shadow.lifted,
         }}
       >
-        <div style={{height: 52, background: '#e4e9f4', display: 'flex', alignItems: 'center', padding: '0 24px', fontSize: 19, fontWeight: 600, color: color.muted}}>
+        <div style={{height: 56, borderBottom: '1px solid rgba(255,255,255,0.13)', display: 'flex', alignItems: 'center', gap: 20, padding: '0 24px', fontSize: 18, fontWeight: 500, color: '#a8bed8'}}>
+          <span style={{display: 'flex', gap: 7}}>{[0, 1, 2].map((i) => <span key={i} style={{width: 8, height: 8, background: '#607995', borderRadius: '50%'}} />)}</span>
           Price Verifier Server installer
         </div>
-        <div style={{padding: '26px 32px', fontFamily: font.mono, fontWeight: 500, fontSize: 27, lineHeight: 1.72}}>
+        <div style={{padding: '26px 32px', fontFamily: font.mono, fontWeight: 500, fontSize: 24, lineHeight: 1.85}}>
           {LINES.map((line, i) => {
             if (frame < line.at) return null;
             const chars = line.typed ? Math.floor(interpolate(frame, [line.at, line.at + TYPE_FRAMES], [0, line.text.length], clamp)) : line.text.length;
             const caret = line.typed && frame < line.at + TYPE_FRAMES + 4;
             return (
-              <div key={i} style={{display: 'flex', alignItems: 'center', gap: 16, color: line.tone ?? color.text, opacity: interpolate(frame, [line.at, line.at + 4], [0, 1], clamp)}}>
-                {line.typed ? <span style={{color: color.green, fontWeight: 700}}>&gt;</span> : null}
-                {line.ok ? <span style={{color: color.green, fontWeight: 700}}>OK</span> : null}
+              <div key={i} style={{display: 'flex', alignItems: 'center', gap: 16, color: line.tone ?? '#f0f5fc', opacity: interpolate(frame, [line.at, line.at + 4], [0, 1], clamp)}}>
+                {line.typed ? <span style={{color: color.lime, fontWeight: 700}}>&gt;</span> : null}
+                {line.ok ? <span style={{color: color.lime, fontWeight: 700}}>OK</span> : null}
                 <span style={{fontWeight: line.tone === color.blue ? 700 : 500}}>
                   {line.text.slice(0, chars)}
-                  {caret ? <span style={{background: color.text, marginLeft: 2}}>&nbsp;</span> : null}
+                  {caret ? <span style={{background: color.lime, marginLeft: 2}}>&nbsp;</span> : null}
                 </span>
               </div>
             );
@@ -77,7 +78,7 @@ export const Install: React.FC = () => {
         </div>
       </Rise>
 
-      <div style={{position: 'absolute', left: 1080, top: 262, width: 730, display: 'flex', flexDirection: 'column', gap: 24}}>
+      <div style={{position: 'absolute', left: 1070, top: 352, width: 754, display: 'flex', flexDirection: 'column', gap: 20}}>
         {TARGETS.map((target, i) => (
           <Rise
             key={i}
@@ -85,18 +86,20 @@ export const Install: React.FC = () => {
             x={70}
             y={0}
             style={{
-              padding: '32px 36px',
-              borderRadius: 24,
-              background: color.panel,
-              border: `1.5px solid ${color.panelBorder}`,
-              boxShadow: shadow.card,
+              padding: '28px 0',
+              display: 'flex',
+              gap: 28,
+              borderBottom: `1px solid ${color.panelBorder}`,
             }}
           >
-            <div style={{fontFamily: font.display, fontWeight: 700, fontSize: 38, letterSpacing: -0.5}}>{target.name}</div>
-            <div style={{marginTop: 10, fontSize: 29, lineHeight: 1.38, color: color.muted}}>{target.body}</div>
+            <div style={{fontFamily: font.mono, color: color.blue, fontSize: 20, paddingTop: 8}}>0{i + 1}</div>
+            <div>
+              <div style={{fontFamily: font.display, fontWeight: 600, fontSize: 35, letterSpacing: -1}}>{target.name}</div>
+              <div style={{marginTop: 12, fontSize: 27, lineHeight: 1.4, color: color.muted}}>{target.body}</div>
+            </div>
           </Rise>
         ))}
-        <div style={{display: 'flex', flexWrap: 'wrap', gap: 14, marginTop: 18}}>
+        <div style={{display: 'flex', flexWrap: 'wrap', gap: 14, marginTop: 12}}>
           <Rise delay={36}>
             <Chip>No internet needed</Chip>
           </Rise>

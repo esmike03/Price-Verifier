@@ -41,6 +41,14 @@ final class DeviceAccess {
             "U26F00174",
             "U26F00136",
 
+            // Fishermall
+
+            "U26F00499",
+
+            // Makati Supermarket
+            "U26I00410",
+            "U26I00541",
+            "U26F00219",
 
             "1d59d4baf6b52925",
             "662ce6a08457027a"
