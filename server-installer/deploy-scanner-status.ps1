@@ -3,6 +3,9 @@
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $source = Join-Path $PSScriptRoot 'portal'
+if (Test-Path -LiteralPath (Join-Path $source 'lib')) {
+    throw 'This legacy two-file updater cannot install the modular portal. Use the complete portal package instead.'
+}
 $destinations = @(
     @{ Name = 'installed'; Path = 'C:\PriceVerifier\portal' },
     @{ Name = 'source'; Path = 'C:\price verifier server - temporaryrename' }

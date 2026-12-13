@@ -36,6 +36,14 @@ video/.remotion/
 server-installer/portal/upload-config.php
 server-installer/portal/catalog-source.php
 server-installer/portal/catalog-source-state.php
+server-installer/portal/watch-folders.php
+server-installer/portal/watch-folders-state.php
+server-installer/portal/.watch-folders.lock
 server-installer/portal/device-sync.php
 server-installer/portal/.catalog-source.lock
 server-installer/portal/catalog.csv
+server-installer/portal/catalog.txt
+server-installer/portal/.pv-data/
+server-installer/portal/.catalog-*
+server-installer/portal/promos.csv
+server-installer/portal/design.json

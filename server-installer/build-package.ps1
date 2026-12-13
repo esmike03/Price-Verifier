@@ -19,7 +19,12 @@ $root = $PSScriptRoot
 $version = (Get-Content -Raw (Join-Path $root 'VERSION')).Trim()
 $dist = Join-Path $root 'dist'
 $stage = Join-Path $dist 'stage'
-$portalFiles = @('index.php', '.htaccess', '.user.ini', 'README-client-upload.txt', 'assets\app.css', 'assets\app.js')
+$portalFiles = @(
+    'index.php', '.htaccess', '.user.ini', 'README-client-upload.txt',
+    'lib\catalog.php', 'lib\operations.php', 'lib\panel.php', 'lib\upload-card.php', 'lib\watch-folders.php',
+    'assets\app.css', 'assets\app.js', 'assets\studio.css', 'assets\studio.js',
+    'assets\Inter-latin.woff2', 'assets\JetBrainsMono.woff2', 'assets\barcode.svg'
+)
 
 function Set-LineEndings([string]$path, [string]$eol) {
     $text = [IO.File]::ReadAllText($path) -replace "`r`n", "`n"

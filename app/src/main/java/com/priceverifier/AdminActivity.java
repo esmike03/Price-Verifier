@@ -82,6 +82,7 @@ public final class AdminActivity extends Activity {
     private TextView importStatus;
     private EditText storeNameInput;
     private CheckBox videoLogoToggle;
+    private CheckBox videoSidebarToggle;
     private EditText marqueeInput;
     private EditText marqueeBgColorInput;
     private EditText marqueeTextColorInput;
@@ -182,7 +183,7 @@ public final class AdminActivity extends Activity {
         Uri uri = data.getData();
         switch (requestCode) {
             case REQUEST_IMPORT_FILE:
-                importFile(uri);
+                previewFile(uri);
                 break;
             case REQUEST_LOGO_FILE:
                 saveImageFromUri(uri, settings.logoFile(), R.string.idle_logo_saved);
@@ -284,6 +285,7 @@ public final class AdminActivity extends Activity {
         videoSecondsInput = view.findViewById(R.id.videoSecondsInput);
         storeNameInput = view.findViewById(R.id.storeNameInput);
         videoLogoToggle = view.findViewById(R.id.videoLogoToggle);
+        videoSidebarToggle = view.findViewById(R.id.videoSidebarToggle);
         logoScaleSlider = view.findViewById(R.id.logoScaleSlider);
         logoScaleValue = view.findViewById(R.id.logoScaleValue);
 
@@ -325,6 +327,13 @@ public final class AdminActivity extends Activity {
 
         storeNameInput.setText(settings.getStoreName());
         videoLogoToggle.setChecked(settings.isVideoLogoEnabled());
+        videoSidebarToggle.setChecked(settings.isVideoSidebarEnabled());
+        TextView sidebarHint = view.findViewById(R.id.videoSidebarHint);
+        int[] sizes = settings.getMediaAreaSizes();
+        sidebarHint.setText(getString(R.string.idle_video_sidebar_hint_lines,
+                getString(R.string.idle_video_sidebar_hint), sizes == null
+                        ? getString(R.string.idle_media_sizes_unknown)
+                        : getString(R.string.idle_media_sizes, sizes[0], sizes[1], sizes[2], sizes[3])));
         marqueeInput.setText(settings.getMarqueeText());
         marqueeBgColorInput.setText(formatColor(settings.getMarqueeBackgroundColor()));
         marqueeTextColorInput.setText(formatColor(settings.getMarqueeTextColor()));
@@ -347,6 +356,7 @@ public final class AdminActivity extends Activity {
             mediaOrderInputs = null;
             storeNameInput = null;
             videoLogoToggle = null;
+            videoSidebarToggle = null;
             marqueeInput = null;
             marqueeBgColorInput = null;
             marqueeTextColorInput = null;
@@ -560,12 +570,9 @@ public final class AdminActivity extends Activity {
 
     private void showSecurityModule() {
         View view = getLayoutInflater().inflate(R.layout.dialog_admin_security, null);
-        // Changing the PIN is disabled by the admin; the input and Save button are
-        // shown greyed out with a note explaining why, and stay unwired.
         EditText newPinInput = view.findViewById(R.id.newPinInput);
         Button savePinButton = view.findViewById(R.id.savePinButton);
-        newPinInput.setEnabled(false);
-        savePinButton.setEnabled(false);
+        savePinButton.setOnClickListener(v -> savePin(newPinInput));
         buildModuleDialog(R.string.module_security_title, view, () -> { });
     }
 
@@ -632,7 +639,7 @@ public final class AdminActivity extends Activity {
             SimpleDateFormat fmt = new SimpleDateFormat("MMM d, yyyy HH:mm", Locale.getDefault());
             String when = fmt.format(new Date(endAt));
             if (endAt < System.currentTimeMillis()) {
-                base = getString(R.string.schedule_expired, type, when);
+                base = getString(R.string.schedule_expired, type);
             } else {
                 base = getString(R.string.schedule_shows_until, type, when);
             }
@@ -990,11 +997,7 @@ public final class AdminActivity extends Activity {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("*/*");
-        intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{
-                "text/csv",
-                "text/plain",
-                "text/comma-separated-values"
-        });
+        // POS exports such as .psv and .dat have no universal MIME type.
         startActivityForResult(intent, REQUEST_IMPORT_FILE);
     }
 
@@ -1023,7 +1026,25 @@ public final class AdminActivity extends Activity {
         startActivityForResult(intent, requestCode);
     }
 
-    private void importFile(Uri uri) {
+    private void previewFile(Uri uri) {
+        executor.execute(() -> {
+            try (InputStream input = getContentResolver().openInputStream(uri)) {
+                if (input == null) throw new IllegalArgumentException("Unable to open selected file.");
+                byte[] sample = CatalogImportDialog.sample(input);
+                runOnUiThread(() -> {
+                    if (!isFinishing() && !isDestroyed() && importStatus != null) {
+                        new CatalogImportDialog(this, preferences, sample).show(format -> importFile(uri, format));
+                    }
+                });
+            } catch (Exception error) {
+                runOnUiThread(() -> {
+                    if (importStatus != null) importStatus.setText(getString(R.string.import_failed, error.getMessage()));
+                });
+            }
+        });
+    }
+
+    private void importFile(Uri uri, ProductImporter.Format format) {
         String fileName = displayName(uri);
         if (importStatus != null) {
             importStatus.setText(getString(R.string.importing_file, fileName));
@@ -1037,7 +1058,7 @@ public final class AdminActivity extends Activity {
                         throw new IllegalArgumentException("Unable to open selected file.");
                     }
                     ProductImportResult result = new ProductImporter()
-                            .importIntoDatabase(input, database, fileName);
+                            .importIntoDatabase(input, database, fileName, format);
                     runOnUiThread(() -> showImportResult(result));
                 }
             } catch (Exception ex) {
@@ -1069,6 +1090,7 @@ public final class AdminActivity extends Activity {
 
     private void clearProducts() {
         database.clearProducts();
+        settings.resetCatalog();
         updateCount();
         if (importStatus != null) {
             importStatus.setText(R.string.clear_products_done);
@@ -1378,6 +1400,9 @@ public final class AdminActivity extends Activity {
         if (videoLogoToggle != null) {
             settings.setVideoLogoEnabled(videoLogoToggle.isChecked());
         }
+        if (videoSidebarToggle != null) {
+            settings.setVideoSidebarEnabled(videoSidebarToggle.isChecked());
+        }
         settings.setLogoScalePercent(logoScalePercent());
         settings.setImageSeconds(imageSeconds);
         settings.setVideoSeconds(videoSeconds);
@@ -1566,7 +1591,7 @@ public final class AdminActivity extends Activity {
         if (lanStatus == null) {
             return;
         }
-        long lastSync = settings.getLastSync();
+        long lastSync = settings.lastChecked("catalog");
         String lastSyncText;
         if (lastSync <= 0) {
             lastSyncText = getString(R.string.lan_never_synced);
@@ -1583,12 +1608,9 @@ public final class AdminActivity extends Activity {
 
     // --- Security ---------------------------------------------------------
 
-    // Currently unused: PIN changes are disabled by the admin (see
-    // showSecurityModule). Kept so the feature can be re-enabled by re-wiring the
-    // Save button.
     private void savePin(EditText newPinInput) {
         String pin = Product.clean(newPinInput.getText().toString());
-        if (pin.length() < 4) {
+        if (!pin.matches("[0-9]{4,}")) {
             Toast.makeText(this, R.string.pin_too_short, Toast.LENGTH_SHORT).show();
             return;
         }

@@ -26,10 +26,12 @@ final class RemoteSync {
         final LanSync.Scope scope;
         /** Check the server for a new app version instead of syncing. */
         final boolean appUpdate;
+        final boolean rebuild;
         final long ageSeconds;
 
-        Request(long id, LanSync.Scope scope, boolean appUpdate, long ageSeconds) {
+        Request(long id, LanSync.Scope scope, boolean appUpdate, long ageSeconds, boolean rebuild) {
             this.id = id;
+            this.rebuild = rebuild;
             this.scope = scope;
             this.appUpdate = appUpdate;
             this.ageSeconds = ageSeconds;
@@ -62,13 +64,31 @@ final class RemoteSync {
      * there is none, the server is unreachable, or it is an older server
      * without this feature.
      */
-    static Request poll(Context context, String serverUrl) {
+    static Request poll(Context context, String serverUrl, ProductDatabase database, AppSettings settings) {
         try {
-            String body = call(context, serverUrl, "");
+            String pending = settings.pendingReport();
+            String error = settings.syncFailure();
+            String extra = "&protocol=7&revision=" + database.catalogRevision(normalizeBase(serverUrl))
+                    + "&catalog_at=" + settings.lastChecked("catalog") / 1000
+                    + "&promos_at=" + settings.lastChecked("promos") / 1000
+                    + "&images_at=" + settings.lastChecked("images") / 1000
+                    + "&videos_at=" + settings.lastChecked("videos") / 1000
+                    + "&design_at=" + settings.lastChecked("design") / 1000
+                    + "&model=" + encode(android.os.Build.MODEL)
+                    + "&api=" + android.os.Build.VERSION.SDK_INT
+                    + "&free_mb=" + context.getFilesDir().getUsableSpace() / 1048576L
+                    + "&error=" + encode(error.substring(0, Math.min(160, error.length())));
+            String batch = ScanCounts.batch(context, serverUrl);
+            String body = call(context, serverUrl, extra + pending, batch);
             if (body == null) {
                 return null;
             }
-            JSONObject request = new JSONObject(body).optJSONObject("request");
+            JSONObject reply = new JSONObject(body);
+            if (!serverUrl.equals(settings.getLanUrl())) return null;
+            if (!pending.isEmpty() && pending.equals(settings.pendingReport())) settings.pendingReport("");
+            ScanCounts.configure(context, serverUrl, reply.optBoolean("analytics", false));
+            if (reply.has("accepted")) ScanCounts.acknowledge(context, reply.optString("accepted"));
+            JSONObject request = reply.optJSONObject("request");
             if (request == null) {
                 return null;
             }
@@ -77,7 +97,7 @@ final class RemoteSync {
                 return null;
             }
             String scope = request.optString("scope");
-            return new Request(id, syncScope(scope), "app".equals(scope), request.optLong("age", 0L));
+            return new Request(id, syncScope(scope), "app".equals(scope), request.optLong("age", 0L), "rebuild".equals(scope));
         } catch (Exception ignored) {
             return null;
         }
@@ -87,6 +107,7 @@ final class RemoteSync {
         switch (scope) {
             case "all":
                 return LanSync.Scope.ALL;
+            case "rebuild":
             case "items":
                 return LanSync.Scope.ITEMS;
             case "images":
@@ -102,14 +123,18 @@ final class RemoteSync {
     static void report(Context context, String serverUrl, long requestId, boolean ok, String message) {
         try {
             String text = message == null ? "" : message;
-            call(context, serverUrl, "&done=" + requestId + "&ok=" + (ok ? "1" : "0")
-                    + "&message=" + encode(text.length() > 180 ? text.substring(0, 180) : text));
+            AppSettings settings = new AppSettings(context);
+            if (!serverUrl.equals(settings.getLanUrl())) return;
+            String result = "&done=" + requestId + "&ok=" + (ok ? "1" : "0")
+                    + "&message=" + encode(text.length() > 180 ? text.substring(0, 180) : text);
+            // The next heartbeat delivers the result and retries it after a lost connection.
+            settings.completeRequest(requestId, result);
         } catch (Exception ignored) {
-            // The portal just keeps showing this scanner as waiting.
+            // The next check-in still reports the installed revision.
         }
     }
 
-    private static String call(Context context, String serverUrl, String extra) throws Exception {
+    private static String call(Context context, String serverUrl, String extra, String batch) throws Exception {
         String base = normalizeBase(serverUrl);
         String serial = DeviceAccess.serial(context);
         if (base.isEmpty() || serial.isEmpty()) {
@@ -122,6 +147,13 @@ final class RemoteSync {
             connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
             connection.setReadTimeout(READ_TIMEOUT_MS);
             connection.setUseCaches(false);
+            if (!batch.isEmpty()) {
+                connection.setDoOutput(true);
+                connection.setRequestProperty("Content-Type", "application/json");
+                try (java.io.OutputStream out = connection.getOutputStream()) {
+                    out.write(batch.getBytes(StandardCharsets.UTF_8));
+                }
+            }
             if (connection.getResponseCode() != HttpURLConnection.HTTP_OK) {
                 return null;
             }

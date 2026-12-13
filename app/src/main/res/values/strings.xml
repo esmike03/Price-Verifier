@@ -20,8 +20,8 @@
     <string name="unlock">Unlock</string>
     <string name="invalid_pin">Invalid PIN</string>
     <string name="admin_import_ready">Ready to import catalog files.</string>
-    <string name="import_csv_excel">Import TXT or CSV</string>
-    <string name="import_columns_hint">Columns: barcode, name, price, uom, category, item_code. The last three are optional.</string>
+    <string name="import_csv_excel">Import catalog file</string>
+    <string name="import_columns_hint">Comma or pipe (|) separated text, with or without column names. Choose columns and preview selling prices before importing.</string>
     <string name="importing_file">Importing %1$s&#8230;</string>
     <string name="import_failed">Import failed: %1$s</string>
     <string name="import_result">Import complete\nFile: %1$s\nRows: %2$d\nValid: %3$d\nInserted: %4$d\nUpdated: %5$d\nSkipped: %6$d</string>
@@ -127,11 +127,15 @@
     <string name="save_pin">Save PIN</string>
     <string name="pin_too_short">Use at least 4 digits</string>
     <string name="pin_updated">PIN updated</string>
-    <string name="pin_change_disabled">Changing the PIN has been disabled by the admin.</string>
 
     <string name="idle_store_name_label">Store name (shown on video)</string>
     <string name="idle_store_name_hint">Store name</string>
     <string name="idle_video_logo_label">Show the logo instead of the store name</string>
+    <string name="idle_video_sidebar_label">Play videos beside the sidebar, like photos</string>
+    <string name="idle_video_sidebar_hint">Videos fill the banner area next to the clock, logo and date, and keep the scrolling message. Off: videos cover the whole screen with the store name or logo on top.</string>
+    <string name="idle_media_sizes">This screen: photos and sidebar videos fill %1$d × %2$d px. Full-screen videos fill %3$d × %4$d px. Media is cropped from the center to fit.</string>
+    <string name="idle_video_sidebar_hint_lines">%1$s\n%2$s</string>
+    <string name="idle_media_sizes_unknown">Open the customer screen once to measure this scanner\'s media sizes.</string>
     <string name="idle_store_name_save">Save store name</string>
     <string name="idle_store_name_saved">Store name saved</string>
     <string name="idle_update_display">Update Default Display</string>

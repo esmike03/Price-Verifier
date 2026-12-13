@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="import_layout">Catalog layout</string>
+    <string name="import_position_hint">Count from 1, including empty fields.</string>
+    <string name="import_preview">Preview prices</string>
+    <string name="import_confirm">Import products</string>
+    <string name="import_bad_mapping">No valid products in the sample. Check the columns and price setting.</string>
+    <string name="import_check">Compare a selling price with a known product before you import. Existing barcodes will be updated.</string>
+    <string name="import_skipped">The sample includes invalid records. These will be skipped.</string>
+    <string-array name="import_formats">
+        <item>Comma with column names</item>
+        <item>Pipe ( | ) with column names</item>
+        <item>Pipe ( | ) without a header</item>
+        <item>Comma without a header</item>
+    </string-array>
+    <string-array name="import_fields">
+        <item>Barcode</item><item>Name</item><item>Price</item>
+        <item>Unit (optional)</item><item>Category (optional)</item><item>Item code (optional)</item>
+    </string-array>
+    <string-array name="import_prices">
+        <item>Choose how to read prices</item>
+        <item>As written in pesos</item>
+        <item>÷ 100 (19201 → 192.01)</item>
+        <item>÷ 10 (19201 → 1920.10)</item>
+        <item>÷ 1,000 (19201 → 19.20)</item>
+        <item>÷ 10,000 (19201 → 1.92)</item>
+    </string-array>
+</resources>

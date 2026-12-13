@@ -87,21 +87,6 @@ final class LanSync {
         }
     }
 
-    private static final class CatalogFetch {
-        final ProductImportResult result;
-        final String lastModified;
-        final boolean reached;
-        final boolean notFound;
-
-        CatalogFetch(ProductImportResult result, String lastModified, boolean reached,
-                     boolean notFound) {
-            this.result = result;
-            this.lastModified = lastModified;
-            this.reached = reached;
-            this.notFound = notFound;
-        }
-    }
-
     private static final class MediaEntry {
         final String name;
         final long size;
@@ -140,7 +125,24 @@ final class LanSync {
         return run(baseUrl, Scope.ALL, forceRefresh);
     }
 
+    private static final java.util.concurrent.atomic.AtomicBoolean RUNNING =
+            new java.util.concurrent.atomic.AtomicBoolean();
+
     Result run(String baseUrl, Scope scope, boolean forceRefresh) throws Exception {
+        if (!RUNNING.compareAndSet(false, true)) throw new IOException("A sync is already running.");
+        try {
+            Result result = synchronize(baseUrl, scope, forceRefresh);
+            if (scope == Scope.ITEMS || scope == Scope.ALL) settings.setSyncFailure("");
+            return result;
+        } catch (Exception failure) {
+            settings.setSyncFailure(failure.getMessage());
+            throw failure;
+        } finally {
+            RUNNING.set(false);
+        }
+    }
+
+    private Result synchronize(String baseUrl, Scope scope, boolean forceRefresh) throws Exception {
         String base = normalizeBase(baseUrl);
         if (base.isEmpty()) {
             throw new IllegalArgumentException("LAN URL is empty.");
@@ -168,19 +170,14 @@ final class LanSync {
         ProductImportResult catalogResult = null;
         boolean catalogSynced = false;
         if (syncItems) {
-            String catalogLastModified = forceRefresh ? "" : settings.getLastModified("catalog");
-            CatalogFetch catalogFetch = fetchCatalog(base + "catalog.csv", catalogLastModified);
-            if (catalogFetch.notFound) {
-                CatalogFetch alt = fetchCatalog(base + "catalog.txt", catalogLastModified);
-                catalogFetch = alt;
-            }
-            serverReached = serverReached || catalogFetch.reached;
-            if (catalogFetch.result != null) {
-                catalogResult = catalogFetch.result;
-                catalogSynced = true;
-                if (catalogFetch.lastModified != null) {
-                    settings.setLastModified("catalog", catalogFetch.lastModified);
-                }
+            try {
+                catalogResult = new CatalogSync(database, settings, base).run(forceRefresh);
+                serverReached = true;
+                catalogSynced = catalogResult != null;
+                settings.checked("catalog");
+            } catch (CatalogSync.Missing absent) {
+                if (scope != Scope.ALL) throw absent;
+                // A media-only server can still deliver the other components.
             }
         }
 
@@ -192,6 +189,7 @@ final class LanSync {
             String promosLastModified = forceRefresh ? "" : settings.getLastModified("promos");
             Fetch promosFetch = fetch(base + "promos.csv", promosLastModified);
             if (promosFetch != null) {
+                if (promosFetch.data == null && promosFetch.lastModified != null) settings.checked("promos");
                 serverReached = serverReached || promosFetch.reached;
                 if (promosFetch.data != null && !looksLikeHtml(promosFetch.data)) {
                     try {
@@ -199,6 +197,7 @@ final class LanSync {
                                 new java.io.ByteArrayInputStream(promosFetch.data));
                         database.replaceServerPromos(promos);
                         promosSynced = promos.size();
+                        settings.checked("promos");
                         if (promosFetch.lastModified != null) {
                             settings.setLastModified("promos", promosFetch.lastModified);
                         }
@@ -332,6 +331,7 @@ final class LanSync {
             if (designFetch.data != null) {
                 try {
                     designSynced = ServerDesign.apply(settings, designFetch.data);
+                    settings.checked("design");
                 } catch (org.json.JSONException malformed) {
                     // Keep the previous design until the server serves a valid file.
                 }
@@ -342,6 +342,10 @@ final class LanSync {
             throw new IOException("Server not reachable at " + base);
         }
 
+        if (syncImages && (bannerSynced || logoSynced || marqueeSynced || (scope == Scope.IMAGES && mediaSynced))) {
+            settings.checked("images");
+        }
+        if (syncVideos && (videoSynced || (scope == Scope.VIDEOS && mediaSynced))) settings.checked("videos");
         settings.setLastSync(System.currentTimeMillis());
         return new Result(catalogSynced, catalogResult, logoSynced, bannerSynced,
                 videoSynced, mediaSynced, marqueeSynced, marqueeText, true, promosSynced,
@@ -353,7 +357,7 @@ final class LanSync {
      * is HTML, so such a reply is the server's own page standing in for a file
      * that does not exist.
      */
-    private static boolean isHtmlReply(HttpURLConnection conn) {
+    static boolean isHtmlReply(HttpURLConnection conn) {
         String type = conn.getContentType();
         return type != null && type.trim().toLowerCase(java.util.Locale.US).startsWith("text/html");
     }
@@ -420,7 +424,7 @@ final class LanSync {
         return true;
     }
 
-    private static String normalizeBase(String url) {
+    static String normalizeBase(String url) {
         String trimmed = url == null ? "" : url.trim();
         if (trimmed.isEmpty()) {
             return "";
@@ -515,9 +519,8 @@ final class LanSync {
             }
             long length = contentLength(conn);
             File dir = target.getParentFile();
-            long existing = target.exists() ? target.length() : 0L;
             if (length > MAX_MEDIA_BYTES || (length > 0 && dir != null
-                    && dir.getUsableSpace() + existing < length + MIN_FREE_BYTES_AFTER_MEDIA)) {
+                    && dir.getUsableSpace() < length + MIN_FREE_BYTES_AFTER_MEDIA)) {
                 return new FileFetch(false, null, true);    // too big, or no room for it
             }
             String lastMod = conn.getHeaderField("Last-Modified");
@@ -569,7 +572,7 @@ final class LanSync {
     }
 
     /** The Content-Length header, or -1 when the server did not send one. */
-    private static long contentLength(HttpURLConnection conn) {
+    static long contentLength(HttpURLConnection conn) {
         String header = conn.getHeaderField("Content-Length");
         if (header == null) {
             return -1L;
@@ -581,80 +584,8 @@ final class LanSync {
         }
     }
 
-    private CatalogFetch fetchCatalog(String url, String ifModifiedSince) throws Exception {
-        HttpURLConnection conn = null;
-        File temp = settings.catalogDownloadFile();
-        try {
-            if (temp.exists() && !temp.delete()) {
-                throw new IOException("Could not clear the previous catalog download.");
-            }
-            conn = (HttpURLConnection) new URL(url).openConnection();
-            conn.setConnectTimeout(CONNECT_TIMEOUT_MS);
-            conn.setReadTimeout(READ_TIMEOUT_MS);
-            conn.setRequestMethod("GET");
-            if (ifModifiedSince != null && !ifModifiedSince.isEmpty()) {
-                conn.setRequestProperty("If-Modified-Since", ifModifiedSince);
-            }
-            int code = conn.getResponseCode();
-            if (code == HttpURLConnection.HTTP_NOT_MODIFIED) {
-                return new CatalogFetch(null, ifModifiedSince, true, false);
-            }
-            if (code == HttpURLConnection.HTTP_NOT_FOUND) {
-                return new CatalogFetch(null, null, true, true);
-            }
-            if (code != HttpURLConnection.HTTP_OK) {
-                throw new IOException("Catalog download failed (HTTP " + code + ").");
-            }
-            if (isHtmlReply(conn)) {
-                return new CatalogFetch(null, null, true, true);
-            }
-            int length = conn.getContentLength();
-            if (length > MAX_BYTES) {
-                throw new IOException("Catalog is larger than the 100 MB safety limit.");
-            }
-            String lastMod = conn.getHeaderField("Last-Modified");
-            int total = 0;
-            try (InputStream in = conn.getInputStream();
-                 FileOutputStream out = new FileOutputStream(temp)) {
-                byte[] buffer = new byte[32 * 1024];
-                int read;
-                while ((read = in.read(buffer)) != -1) {
-                    total += read;
-                    if (total > MAX_BYTES) {
-                        throw new IOException("Catalog is larger than the 100 MB safety limit.");
-                    }
-                    out.write(buffer, 0, read);
-                }
-                out.getFD().sync();
-            }
-            if (total <= 0) {
-                throw new IOException("Catalog download was empty.");
-            }
-            if (length >= 0 && total != length) {
-                throw new IOException("Catalog download was incomplete: received " + total +
-                        " of " + length + " bytes.");
-            }
-
-            conn.disconnect();
-            conn = null;
-            try (InputStream in = new FileInputStream(temp)) {
-                ProductImportResult result = new ProductImporter()
-                        .importIntoDatabase(in, database, "LAN catalog");
-                return new CatalogFetch(result, lastMod, true, false);
-            }
-        } finally {
-            if (conn != null) {
-                conn.disconnect();
-            }
-            if (temp.exists()) {
-                //noinspection ResultOfMethodCallIgnored
-                temp.delete();
-            }
-        }
-    }
-
     private boolean syncMediaEntries(String base, List<MediaEntry> entries, boolean forceRefresh,
-                                     Boolean videoOnly) {
+                                     Boolean videoOnly) throws IOException {
         boolean changed = false;
         File dir = settings.mediaDir();
         Set<String> expected = new HashSet<>();
@@ -669,9 +600,9 @@ final class LanSync {
                 continue;
             }
             FileFetch mediaFetch = fetchToFile(base + encodePath(entry.name), "", target, false);
-            if (mediaFetch != null && mediaFetch.saved) {
-                changed = true;
-            }
+            if (mediaFetch == null || !mediaFetch.saved) throw new IOException("Failed to sync " + entry.name);
+            settings.checked(isVideo ? "videos" : "images");
+            changed = true;
         }
 
         File[] localFiles = dir.listFiles();

@@ -100,7 +100,7 @@ final class AppUpdate {
             if (connection.getResponseCode() != HttpURLConnection.HTTP_OK) {
                 throw new IllegalStateException("Download failed.");
             }
-            long length = connection.getContentLengthLong();
+            long length = connection.getContentLength();
             if (length <= 0L) {
                 length = info.size;
             }
@@ -119,8 +119,8 @@ final class AppUpdate {
                     }
                     output.write(buffer, 0, read);
                 }
-                if (written <= 0L) {
-                    throw new IllegalStateException("APK download was empty.");
+                if (written != length || written != info.size) {
+                    throw new IllegalStateException("Incomplete APK download. Please retry.");
                 }
             }
             if (!temp.renameTo(target)) {

@@ -101,7 +101,7 @@
   </div>
   <div class="cover-foot">
     <div><strong>Newton Scanning Systems Inc.</strong><br>newtonscanning.com &middot; program@newton.com.ph &middot; inquiry@newton.com.ph</div>
-    <div style="text-align:right">Scanner app v5 &middot; Server 1.0.1<br>September 2026</div>
+    <div style="text-align:right">Scanner app v7 &middot; Server 1.1.0<br>December 2026</div>
   </div>
 </section>
 
@@ -122,7 +122,7 @@
     <div class="toc-part">Part E &mdash; For IT: installing and maintaining the server</div>
     <ol start="14"><li>Requirements</li><li>Installing on Windows</li><li>Installing on Linux</li><li>Connecting the scanners</li><li>Maintenance, backup and updates</li><li>Troubleshooting</li></ol>
     <div class="toc-part">Appendices</div>
-    <ol type="A"><li>Catalog file format</li><li>Promos file format</li><li>Scheduled media file names</li><li>Files on the server</li><li>Support</li></ol>
+    <ol type="A"><li>Catalog file format</li><li>Promos file format</li><li>Scheduled media file names</li><li>Files on the server</li><li>Support</li><li>Photo and video sizes</li></ol>
   </div>
 </section>
 
@@ -182,6 +182,7 @@
     <li><strong>Main area:</strong> the store banner, videos and scheduled promotional media, shown in rotation.</li>
     <li><strong>Bottom bar:</strong> the scrolling message.</li>
     <li><strong>Bottom-left corner:</strong> the last successful sync time, for example <em>Last sync: Sep 29, 2026 10:37 AM</em>. If it's several days old, tell an administrator.</li>
+    <li>Videos cover the whole screen, or, when an administrator turns on <strong>Play videos beside the sidebar</strong>, play in the main area like photos, with the left column and scrolling message still showing.</li>
     <li>While a video plays, tapping it returns to the banner.</li>
   </ul>
 
@@ -227,16 +228,31 @@
     <li>Afterwards, enter the password and choose <strong>Sign in</strong>.</li>
   </ol>
   <figure><img src="img/portal-signin.png" alt="Sign in" style="width:80%;margin:0 auto"><figcaption>Portal sign-in.</figcaption></figure>
-  <p>The portal has five tabs:</p>
+  <p>The sidebar opens the sections available to your account. Earlier screenshots show the previous navigation. Use Ctrl K to jump to a section.</p>
   <table>
     <tr><th style="width:20%">Tab</th><th>Use it to</th></tr>
-    <tr><td><strong>Display media</strong></td><td>Upload the catalog file, logo, banner, idle video, scheduled media, scrolling message and the Android app; set the playback order.</td></tr>
-    <tr><td><strong>Catalog</strong></td><td>Search, add, edit and delete products.</td></tr>
+    <tr><td><strong>Overview</strong></td><td>Check products, active promotions, scanners and the current catalog revision.</td></tr>
+    <tr><td><strong>Display media</strong></td><td>Upload the logo, banner, idle video, scheduled media and scrolling message. Set the playback order.</td></tr>
+    <tr><td><strong>Product catalog</strong></td><td>Import products, search, add, edit and delete items.</td></tr>
     <tr><td><strong>Promos</strong></td><td>Create promos and special prices, or upload them from a CSV file.</td></tr>
     <tr><td><strong>Design</strong></td><td>Set the scanners' colours, logo size, store name and media timing for every scanner at once.</td></tr>
-    <tr><td><strong>App update</strong></td><td>Describe a new app version for the scanners' update prompt.</td></tr>
+    <tr><td><strong>App update</strong></td><td>Upload the Android app and describe the changes.</td></tr>
+    <tr><td><strong>Scanners</strong></td><td>Check connectivity and versions. Managers and the owner can send sync requests.</td></tr>
+    <tr><td><strong>Data source</strong></td><td>Configure an automatic POS import, check the column mapping and preview prices.</td></tr>
+    <tr><td><strong>Settings and Reports</strong></td><td>Manage portal accounts and optional scan totals in Settings. Review activity in Reports.</td></tr>
   </table>
   <div class="tip"><strong>Dark or light</strong>The sun/moon button at the top right switches the portal's colour theme. It only affects your browser.</div>
+
+  <h4>Portal accounts</h4>
+  <p>The owner signs in as <code>admin</code> and adds accounts for other staff in <strong>Settings &gt; Portal accounts</strong>. Each account has one access level:</p>
+  <table class="keep">
+    <tr><th style="width:18%">Access</th><th>Can do</th></tr>
+    <tr><td><strong>Viewer</strong></td><td>Look at everything they can open; change nothing.</td></tr>
+    <tr><td><strong>Marketing</strong></td><td>Upload, rename and remove display media, set the playback order and scrolling message, manage promos and change the Design tab. Can see products and prices but not change them. Cannot send scanner requests.</td></tr>
+    <tr><td><strong>Operator</strong></td><td>Everything Marketing can do, plus import and edit products and catalog column names.</td></tr>
+    <tr><td><strong>Manager</strong></td><td>Everything an Operator can do, plus sync requests to scanners and <strong>Check folders now</strong> for watched folders.</td></tr>
+    <tr><td><strong>Admin (owner)</strong></td><td>Everything, including the Data source, watched folders, the Android app update and portal accounts.</td></tr>
+  </table>
 </section>
 
 <section>
@@ -244,11 +260,9 @@
   <figure><img src="img/portal-media.png" alt="Display media tab"><figcaption>Display media: each card is one kind of file. Click a card to upload, replace or remove its file.</figcaption></figure>
   <table>
     <tr><th style="width:26%">Card</th><th style="width:26%">Accepted files</th><th>Notes</th></tr>
-    <tr><td><strong>Product catalog</strong></td><td><code>.csv</code> or <code>.txt</code></td><td>The full product list. Uploading replaces the whole catalog. Format: Appendix A.</td></tr>
-    <tr><td><strong>Android app</strong></td><td><code>.apk</code></td><td>A new scanner app version. Scanners offer it as an update (section 9).</td></tr>
     <tr><td><strong>Store logo</strong></td><td>PNG or JPG</td><td>Shown on the home screen. Resized automatically.</td></tr>
     <tr><td><strong>Display banner</strong></td><td>PNG or JPG</td><td>The default home-screen image. Resized automatically.</td></tr>
-    <tr><td><strong>Scheduled display media</strong></td><td>JPG, PNG or MP4</td><td>Time-limited promotional images and videos. They only play once renamed with an end date (Appendix C).</td></tr>
+    <tr><td><strong>Scheduled display media</strong></td><td>JPG, PNG or MP4</td><td>Time-limited promotional images and videos. Each upload plays for one month; rename it to change the end date or seconds per turn (Appendix C). Can also come from a watched folder.</td></tr>
     <tr><td><strong>Idle video</strong></td><td>MP4</td><td>The default home-screen video.</td></tr>
     <tr><td><strong>Scrolling message</strong></td><td><code>.txt</code></td><td>The text in the scrolling bar at the bottom of the home screen.</td></tr>
   </table>
@@ -257,12 +271,41 @@
   <figure><img src="img/portal-schedule-modal.png" alt="Scheduled display media" style="width:80%;margin:0 auto"><figcaption>Upload scheduled images and videos separately, then rename each to its schedule.</figcaption></figure>
   <ol class="steps">
     <li>Click <strong>Scheduled display media</strong>, choose images or videos, and upload.</li>
-    <li>Rename each file to the scheduled format, for example <code>103126.jpg</code> (shows until October 31, 2026) or <code>103126_15.jpg</code> (15 seconds per turn). See Appendix C.</li>
+    <li>Each file is named automatically to play for one month from today. To change that, rename it to the scheduled format, for example <code>103127.jpg</code> (shows until October 31, 2027) or <code>103127_15.jpg</code> (15 seconds per turn). See Appendix C.</li>
     <li>Files past their date stop playing automatically.</li>
   </ol>
 
   <h4>Playback order</h4>
   <p>Below the cards, <strong>Playback order</strong> lists the banner, idle video and active scheduled media. Drag a row, or type a position and press <span class="kbd">Tab</span>, then save. Scanners use this order after their next sync, unless a scanner has its own order set in its Admin screen.</p>
+
+  <h4>Photo and video sizes</h4>
+  <p>Make media for the Datalogic Smart Portal's 1280&nbsp;&times;&nbsp;800 landscape screen. Full details are in Appendix F.</p>
+  <table class="keep">
+    <tr><th style="width:30%">Where it shows</th><th style="width:24%">Make it</th><th>Notes</th></tr>
+    <tr><td>Banner and scheduled photos</td><td>1024 &times; 768 px (4:3), JPG or PNG</td><td>Shown in the main area beside the left column, cropped from the center to fill it.</td></tr>
+    <tr><td>Videos beside the sidebar</td><td>1024 &times; 768 px (4:3), H.264 MP4</td><td>When <strong>Play videos beside the sidebar</strong> is on. Cropped from the center, like photos.</td></tr>
+    <tr><td>Full-screen videos</td><td>1280 &times; 800 px (16:10), H.264 MP4</td><td>The default. The video is stretched to the whole screen, so a 16:9 video (1920&nbsp;&times;&nbsp;1080) looks slightly squashed.</td></tr>
+    <tr><td>Store logo</td><td>Square-ish PNG, about 400 &times; 400 px</td><td>Transparent background recommended. Shown in the left column.</td></tr>
+  </table>
+  <div class="tip"><strong>Check one scanner's exact size</strong>On the scanner, open Admin &gt; <strong>Default Display</strong>. Under <em>Play videos beside the sidebar</em> it shows the exact pixel size of the photo area and the full screen for that scanner.</div>
+
+  <h4>Watched folders</h4>
+  <p>Instead of uploading, files can be saved in a folder on the server. The portal checks the folders about once a minute and publishes what it finds. Only the owner (admin) sets the folders, on the <strong>Watched folders</strong> card at the top of Display media.</p>
+  <ul>
+    <li><strong>One folder for everything:</strong> photos (JPG, PNG), videos (MP4) and, if ticked, the product file go in one folder. The portal sorts them by file type.</li>
+    <li><strong>A folder for each:</strong> the product catalog, photos and videos each get their own folder, for example <code>D:\PriceVerifier\Catalog</code>, <code>D:\PriceVerifier\Photos</code> and <code>D:\PriceVerifier\Videos</code>. Leave a folder empty to keep using uploads for it.</li>
+  </ul>
+  <p>Each folder is <strong>mirrored</strong>:</p>
+  <ul>
+    <li>A new file is published. A file that is saved again is published again.</li>
+    <li>A photo or video deleted from the folder is removed from the scanners. Files from a folder are marked <em>Folder</em> in the media list; rename or delete them in the folder, not in the portal.</li>
+    <li>A photo or video named in the scheduled format (Appendix C), such as <code>000_123127_20.mp4</code>, keeps that end date and seconds per turn. Any other name plays until the file is deleted from the folder.</li>
+    <li>For the catalog, the newest product file in the folder is imported whenever it changes, with the import mode, file layout and price conversion chosen on the card. Deleting the file never empties the catalog. If the Data source tab is also syncing the catalog, the catalog folder is skipped: use one or the other.</li>
+    <li>Only files directly in the folder are read, not subfolders. A file is read about 10 seconds after it stops changing, so a large video can finish copying first.</li>
+    <li>Tick <strong>Tell connected scanners to sync after a change</strong> to have scanners download changes within seconds instead of at their next scheduled sync.</li>
+  </ul>
+  <p>Turning watched folders off, or moving a kind of file to a different folder, keeps what was already published. Those files become ordinary uploads you can rename or remove in the portal.</p>
+  <div class="note"><strong>For IT</strong>Enter the folder as the server sees it. On Windows the server runs as the SYSTEM account: use a local folder or a <code>\\server\share</code> path that allows the computer account, because mapped drive letters are not visible to it. The folder must be outside the portal folder. Watched folders use the same once-a-minute scheduler as the Data source. Servers set up with the installer run it by themselves; on other hosting add the cron job shown on the card.</div>
 </section>
 
 <section>
@@ -276,7 +319,8 @@
     <li><strong>Delete:</strong> open the product and choose <strong>Delete this item</strong>.</li>
   </ul>
   <figure><img src="img/portal-item-modal.png" alt="Edit product" style="width:80%;margin:0 auto"><figcaption>Editing a product.</figcaption></figure>
-  <div class="warn"><strong>A new catalog upload replaces edits</strong>Editing in the portal changes the hosted catalog file. If you later upload a fresh catalog from the POS, it replaces the whole list, including any edits made here.</div>
+  <div class="warn"><strong>Check the import mode</strong>Choose Add and update only for a partial file. Replace the whole catalog removes omitted server products after a verified sync.</div>
+  <p>The catalog can also be read from a watched folder (section 5, <em>Watched folders</em>). When it is, a note at the top of this tab names the folder. Marketing and viewer accounts see the products here but have no import, add or edit controls.</p>
 </section>
 
 <section>
@@ -321,7 +365,7 @@
   <figure><img src="img/portal-design.png" alt="Design tab" style="width:88%;margin:0 auto"><figcaption>Design: tick a setting to control it from the server. The preview on the right updates as you edit.</figcaption></figure>
   <ul>
     <li><strong>Price check screen:</strong> background, product name, barcode and price colours.</li>
-    <li><strong>Idle screen:</strong> "Scan here" prompt colour, logo size, store name shown over videos, or the logo instead.</li>
+    <li><strong>Idle screen:</strong> "Scan here" prompt colour, logo size, store name shown over videos, or the logo instead, and <strong>Play videos beside the sidebar, like photos</strong>. With that ticked, videos play in the main area next to the left column instead of covering the screen, and the store name or logo overlay is not shown (the left column already has them). Size videos for it as in Appendix F.</li>
     <li><strong>Scrolling message:</strong> background and text colours. The message text itself is set in Display media.</li>
     <li><strong>Idle media timing:</strong> how long each image shows, and how long each video plays (0 = the whole video).</li>
   </ul>
@@ -332,7 +376,7 @@
   <h2 style="margin-top:14pt">9. App update</h2>
   <figure><img src="img/portal-app-update.png" alt="App update" style="width:85%;margin:0 auto"><figcaption>App update details shown on the scanners.</figcaption></figure>
   <ol class="steps">
-    <li>In <strong>Display media</strong>, upload the new app file to the <strong>Android app</strong> card.</li>
+    <li>In <strong>App update</strong>, upload the new app file to the <strong>Android app</strong> card.</li>
     <li>In <strong>App update</strong>, enter the version (for example <code>v6</code>) and a short list of changes, then choose <strong>Save update details</strong>.</li>
     <li>Scanners check for a new version about every 5 minutes. When one is available they show <strong>New version available</strong> with the version and changes; tapping <strong>Download</strong> installs it.</li>
   </ol>
@@ -349,19 +393,19 @@
     <li>Use <strong>Back</strong> (top left) to return to the home screen.</li>
   </ol>
   <figure class="device"><img src="img/app-pin.png" alt="PIN entry"><figcaption>Admin PIN entry.</figcaption></figure>
-  <div class="warn"><strong>Keep the PIN private</strong>Anyone with the PIN can change products and settings on a scanner. Changing the PIN is disabled in this version.</div>
+  <div class="warn"><strong>Keep the PIN private</strong>Anyone with the PIN can change products and settings on a scanner. Change the default PIN in Admin under Security.</div>
 
   <h2 style="margin-top:14pt">11. Admin modules</h2>
   <figure class="device"><img src="img/app-admin.png" alt="Admin menu"><figcaption>The Admin menu.</figcaption></figure>
   <table>
     <tr><th style="width:24%">Module</th><th>What you can do</th></tr>
-    <tr><td><strong>Product Catalog</strong></td><td>See how many products are on the scanner. <strong>Import TXT or CSV</strong> loads a product file from the device (Appendix A). <strong>View and Edit Items</strong> searches, edits and deletes products, and manages promos for one item (section 12). <strong>Clear Product Database</strong> removes all products from this scanner; settings and media stay.</td></tr>
+    <tr><td><strong>Product Catalog</strong></td><td>See how many products are on the scanner. <strong>Import catalog file</strong> opens a local file for preview (Appendix A). <strong>View and Edit Items</strong> searches, edits and deletes products, and manages promos for one item (section 12). <strong>Clear Product Database</strong> removes all products from this scanner. Settings and media stay.</td></tr>
     <tr><td><strong>Add or Update Item</strong></td><td>Add one product by hand: barcode, name, price and optional unit, category and item code. An existing barcode is updated.</td></tr>
-    <tr><td><strong>Default Display</strong></td><td>Logo and logo size, default image, default video, store name shown over videos (or the logo instead), scrolling message and its colours, "SCAN HERE" colour, and image/video display times.</td></tr>
+    <tr><td><strong>Default Display</strong></td><td>Logo and logo size, default image, default video, store name shown over videos (or the logo instead), <strong>Play videos beside the sidebar, like photos</strong>, scrolling message and its colours, "SCAN HERE" colour, and image/video display times. Below the sidebar option, the scanner shows the exact pixel size of its photo area and full screen.</td></tr>
     <tr><td><strong>Scheduled Media</strong></td><td>Upload, rename or remove scheduled images and videos stored on this scanner (naming: Appendix C).</td></tr>
     <tr><td><strong>Price Check Display</strong></td><td>Background, product name, barcode and price colours, with a live preview.</td></tr>
     <tr><td><strong>Sync</strong></td><td>Server URL, manual sync and daily auto-sync (below).</td></tr>
-    <tr><td><strong>Security</strong></td><td>Admin PIN. Changing it is disabled in this version.</td></tr>
+    <tr><td><strong>Security</strong></td><td>Set a new Admin PIN with at least four digits.</td></tr>
   </table>
   <figure class="device"><img src="img/app-pricecheck-settings.png" alt="Price check display settings"><figcaption>When the server's Design tab manages these settings, an orange note warns that changes made here are replaced at the next sync.</figcaption></figure>
 
@@ -462,7 +506,7 @@ sudo bash install.sh</pre>
 <section>
   <h2 style="margin-top:14pt">18. Maintenance, backup and updates</h2>
   <ul>
-    <li><strong>Backup:</strong> copy the portal data folder (<code>C:\PriceVerifier\portal</code> or <code>/opt/price-verifier/portal</code>). It holds the catalog, media, promos (<code>promos.csv</code>), design (<code>design.json</code>) and the portal password.</li>
+    <li><strong>Backup:</strong> copy the portal data folder (<code>C:\PriceVerifier\portal</code> or <code>/opt/price-verifier/portal</code>). It holds the catalog, media, promos (<code>promos.csv</code>), design (<code>design.json</code>), watched-folder settings and the portal password. Back up watched folders separately; they are outside the portal folder.</li>
     <li><strong>Restore / move to a new PC:</strong> install on the new PC and give the old portal folder as the import folder.</li>
     <li><strong>Forgotten portal password:</strong> delete <code>upload-config.php</code> in the portal folder, then open the portal to create a new password. Nothing else is lost.</li>
     <li><strong>Logs (Windows):</strong> <code>supervisor.log</code> (starts and restarts), <code>caddy-console.log</code> (web server), <code>access.log</code> (requests), <code>php-errors.log</code> (portal errors).</li>
@@ -480,7 +524,9 @@ sudo bash install.sh</pre>
     <tr><td>A promo doesn't appear</td><td>In the Promos tab: status <em>Active</em> today, not "Not in catalog", and the promo price is below the regular price. Then sync <strong>Items</strong>. Check the scanner's date is correct.</td></tr>
     <tr><td>A colour change on a scanner keeps reverting</td><td>That setting is ticked in the portal's Design tab (the scanner shows an orange note). Change it in the portal, or untick it there.</td></tr>
     <tr><td>Scheduled media doesn't play</td><td>The file must be renamed to the scheduled format (Appendix C) and its date must not have passed.</td></tr>
-    <tr><td>Update prompt doesn't appear</td><td>The APK is uploaded in Display media, its version is higher than the installed app, and the scanner's server URL is correct.</td></tr>
+    <tr><td>A file in a watched folder isn't published</td><td>Open the <strong>Watched folders</strong> card on Display media: each folder shows its last check and any problem, such as a file that isn't a real JPG, PNG or MP4. Files in subfolders are not read. If the card says the scheduler has not run, restart the server or add the cron job it shows. On Windows, a mapped drive letter won't work; use a local folder or <code>\\server\share</code>.</td></tr>
+    <tr><td>A video looks squashed or cut off</td><td>Full-screen videos are stretched to 1280&nbsp;&times;&nbsp;800; make them 16:10. Videos beside the sidebar are cropped from the center; make them 4:3 (Appendix F).</td></tr>
+    <tr><td>Update prompt doesn't appear</td><td>Check the APK under App update, the version number and the server address.</td></tr>
     <tr><td>Catalog upload skipped rows</td><td>Rows need a barcode, name and valid price. In Excel, format the barcode column as Text so long barcodes aren't turned into numbers like <code>4.80653E+11</code>.</td></tr>
   </table>
 </section>
@@ -489,7 +535,8 @@ sudo bash install.sh</pre>
 <section class="part">
   <div class="part-label">Appendices</div>
   <h2>A. Catalog file format</h2>
-  <p>A CSV (or comma-separated TXT) file with a header row. Columns are matched by <strong>header name</strong>, so they can be in any order, and extra columns are ignored.</p>
+  <p>Choose <strong>Product catalog → Import products</strong> on the portal or <strong>Import catalog file</strong> in scanner Admin. Files with column names can use commas or pipes. Extra columns are ignored.</p>
+  <p>For a direct list, choose <strong>Pipe without a header</strong>. Count from 1, including empty fields. For <code>400019020192|12|492|productname|19201</code>, try barcode 1, name 4 and price 5. If the POS stores centavos, divide by 100 to preview ₱192.01. Compare with a known shelf price before importing.</p>
   <pre>barcode,name,uom,category,price,item_code
 480653306059,Baking Soda,case,BAKING NEEDS,40.50,
 4800016644290,"Bear Brand Milk 300g",pc,DAIRY,89.50,BB300</pre>
@@ -504,8 +551,8 @@ sudo bash install.sh</pre>
   </table>
   <ul>
     <li>Header names ignore upper/lower case, and <code>-</code> or <code>_</code> count as spaces.</li>
-    <li>Rows without a barcode, name, or a valid non-negative price are skipped.</li>
-    <li>Values containing commas must be in double quotes.</li>
+    <li>Invalid rows stop a full replacement. Local imports and merge uploads skip them.</li>
+    <li>Use double quotes around values containing the separator.</li>
   </ul>
 
   <h2 style="margin-top:14pt">B. Promos file format</h2>
@@ -544,10 +591,34 @@ sudo bash install.sh</pre>
     <tr><td><code>media-order.txt</code>, <code>scheduled-media.txt</code></td><td>Playback order and the scheduled media list.</td></tr>
     <tr><td><code>price-verifier.apk</code>, <code>app-update-info.json</code></td><td>App update file and its details.</td></tr>
     <tr><td><code>upload-config.php</code></td><td>The portal password (stored as a secure hash). Never served to browsers.</td></tr>
+    <tr><td><code>watch-folders.php</code>, <code>watch-folders-state.php</code></td><td>Watched-folder settings and which files each folder published. Never served to browsers.</td></tr>
   </table>
 
   <h2 style="margin-top:14pt">E. Support</h2>
   <div class="note"><strong>Newton Scanning Systems Inc.</strong>Website: newtonscanning.com<br>Email: program@newton.com.ph &middot; inquiry@newton.com.ph<br>When asking for help, include the scanner's serial number (shown in Admin when a device isn't authorized), the server address, and a photo of any message on screen.</div>
+
+  <h2 style="margin-top:14pt">F. Photo and video sizes</h2>
+  <p>These sizes are for the Datalogic Smart Portal used in landscape, with a 1280&nbsp;&times;&nbsp;800 screen. Datalogic does not publish the screen resolution, so check one scanner in Admin &gt; <strong>Default Display</strong>, which shows that scanner's exact sizes.</p>
+  <table class="keep">
+    <tr><th style="width:24%">Area</th><th style="width:22%">Size on the screen</th><th style="width:22%">Make files at</th><th>How it is fitted</th></tr>
+    <tr><td>Full screen</td><td>1280 &times; 800 px (16:10)</td><td>1280 &times; 800 px</td><td>Full-screen videos are stretched to fill it. Other shapes are distorted.</td></tr>
+    <tr><td>Main area beside the left column, with the scrolling message</td><td>about 1007 &times; 749 px (about 4:3)</td><td>1024 &times; 768 px</td><td>Photos, and videos with <em>Play videos beside the sidebar</em>, are scaled to cover it and cropped from the center.</td></tr>
+    <tr><td>Main area with no scrolling message</td><td>about 1007 &times; 800 px</td><td>1024 &times; 768 px also works</td><td>About 5% is cropped from the left and right edges.</td></tr>
+    <tr><td>Left column (logo)</td><td>about 200 px wide</td><td>about 400 &times; 400 px PNG</td><td>Kept in proportion; the logo size slider scales it.</td></tr>
+  </table>
+  <h4>Photos</h4>
+  <ul>
+    <li>JPG for pictures, PNG for graphics with sharp text. Use RGB colour, not CMYK.</li>
+    <li>Keep important text and prices at least 5% in from every edge, in case of cropping.</li>
+    <li>The portal shrinks larger photos to fit 1920 &times; 1080 and re-compresses them, so there is no gain in uploading more than that. Each file can be up to 1 GB, but under 2 MB is plenty.</li>
+  </ul>
+  <h4>Videos</h4>
+  <ul>
+    <li>MP4 with H.264 (AVC) video, 25 or 30 frames per second, and AAC audio or no audio.</li>
+    <li>1280 &times; 800 for full screen; 1024 &times; 768 beside the sidebar. A bit rate of 2&ndash;5 Mbps looks sharp on this screen.</li>
+    <li>Avoid 4K, HEVC (H.265) and 60 fps files: the scanner may fail to play them. If the server has ffmpeg, the portal re-encodes uploads to at most 1280 px wide.</li>
+    <li>The largest file is 1 GB. Scanners skip a download that would leave less than 64 MB free.</li>
+  </ul>
 </section>
 
 </body>

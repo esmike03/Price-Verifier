@@ -13,23 +13,12 @@
         android:textColor="@color/muted"
         android:textSize="13sp" />
 
-    <TextView
-        android:id="@+id/pinDisabledNote"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
-        android:text="@string/pin_change_disabled"
-        android:textColor="@color/muted"
-        android:textSize="14sp" />
-
     <EditText
         android:id="@+id/newPinInput"
         android:layout_width="match_parent"
         android:layout_height="56dp"
         android:layout_marginTop="10dp"
-        android:alpha="0.4"
         android:background="@drawable/input_field"
-        android:enabled="false"
         android:fontFamily="sans-serif"
         android:hint="@string/new_pin"
         android:importantForAutofill="no"
@@ -45,9 +34,7 @@
         android:layout_width="match_parent"
         android:layout_height="54dp"
         android:layout_marginTop="12dp"
-        android:alpha="0.4"
         android:background="@drawable/button_primary"
-        android:enabled="false"
         android:fontFamily="sans-serif-medium"
         android:letterSpacing="0.04"
         android:text="@string/save_pin"
