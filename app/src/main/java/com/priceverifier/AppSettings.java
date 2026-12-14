@@ -10,6 +10,8 @@ final class AppSettings {
     private static final String PREFS = "app_settings";
     private static final String KEY_STORE_NAME = "store_name";
     private static final String KEY_VIDEO_LOGO = "video_shows_logo";
+    private static final String KEY_VIDEO_SIDEBAR = "video_with_sidebar";
+    private static final String KEY_MEDIA_AREA = "media_area_sizes";
     private static final String KEY_CHECK_BG = "check_bg_color";
     private static final String KEY_CHECK_NAME = "check_name_color";
     private static final String KEY_CHECK_META = "check_meta_color";
@@ -90,6 +92,48 @@ final class AppSettings {
 
     void setVideoLogoEnabled(boolean enabled) {
         prefs.edit().putBoolean(KEY_VIDEO_LOGO, enabled).apply();
+    }
+
+    /**
+     * Whether idle videos play in the banner area beside the clock, logo and date
+     * sidebar, cropped to fill it the way photos are, instead of covering the whole
+     * screen. Off by default, which keeps the full-screen playback of earlier versions.
+     */
+    boolean isVideoSidebarEnabled() {
+        return prefs.getBoolean(KEY_VIDEO_SIDEBAR, false);
+    }
+
+    void setVideoSidebarEnabled(boolean enabled) {
+        prefs.edit().putBoolean(KEY_VIDEO_SIDEBAR, enabled).apply();
+    }
+
+    /**
+     * The pixel sizes the idle screen last measured on this device, as
+     * {width, height} of the banner area beside the sidebar followed by the full
+     * display area; null until the idle screen has been laid out once. Admin shows
+     * them so media can be made to the exact size of this scanner's screen.
+     */
+    int[] getMediaAreaSizes() {
+        String[] parts = prefs.getString(KEY_MEDIA_AREA, "").split("[x,]");
+        if (parts.length != 4) {
+            return null;
+        }
+        try {
+            int[] sizes = new int[4];
+            for (int i = 0; i < 4; i++) {
+                sizes[i] = Integer.parseInt(parts[i]);
+            }
+            return sizes;
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
+    }
+
+    void setMediaAreaSizes(int bannerWidth, int bannerHeight, int fullWidth, int fullHeight) {
+        String value = bannerWidth + "x" + bannerHeight + "," + fullWidth + "x" + fullHeight;
+        if (!value.equals(prefs.getString(KEY_MEDIA_AREA, ""))) {
+            prefs.edit().putString(KEY_MEDIA_AREA, value).apply();
+        }
     }
 
     // Price-check panel colors. Defaults mirror the original hard-coded values:
@@ -203,7 +247,62 @@ final class AppSettings {
     }
 
     void setLanUrl(String value) {
-        prefs.edit().putString(KEY_LAN_URL, value == null ? "" : value.trim()).apply();
+        String next = value == null ? "" : value.trim();
+        if (next.equals(getLanUrl())) return;
+        clearLastModified();
+        prefs.edit().putString(KEY_LAN_URL, next).remove(KEY_HANDLED_SYNC_REQUEST)
+                .remove(KEY_LAST_AUTO_SYNC_DAY).remove(KEY_LAST_SYNC).remove("catalog_checked")
+                .remove("sync_failure").remove("sync_attempts").remove("sync_retry")
+                .remove("images_checked").remove("videos_checked").remove("promos_checked")
+                .remove("design_checked").remove("pending_report").apply();
+    }
+
+    void checked(String component) {
+        prefs.edit().putLong(component + "_checked", System.currentTimeMillis()).apply();
+    }
+
+    long lastChecked(String component) {
+        return prefs.getLong(component + "_checked", 0L);
+    }
+
+    void resetCatalog() {
+        prefs.edit().remove(LASTMOD_PREFIX + "catalog").remove("catalog_checked")
+                .remove(KEY_LAST_AUTO_SYNC_DAY).apply();
+    }
+
+    void setSyncFailure(String message) {
+        prefs.edit().putString("sync_failure", message == null ? "Sync failed" : message).apply();
+    }
+
+    String syncFailure() {
+        return prefs.getString("sync_failure", "");
+    }
+
+    boolean canRetry() {
+        long wait = prefs.getLong("sync_retry", 0) - System.currentTimeMillis();
+        return wait <= 0 || wait > 1800000L;
+    }
+
+    void retryLater() {
+        int failures = prefs.getInt("sync_attempts", 0);
+        prefs.edit().putInt("sync_attempts", failures + 1)
+                .putLong("sync_retry", System.currentTimeMillis() + SyncPolicy.retryDelay(failures)).apply();
+    }
+
+    void dailySucceeded(int day) {
+        prefs.edit().putInt(KEY_LAST_AUTO_SYNC_DAY, day).remove("sync_attempts").remove("sync_retry").apply();
+    }
+
+    void completeRequest(long id, String report) {
+        prefs.edit().putLong(KEY_HANDLED_SYNC_REQUEST, id).putString("pending_report", report).apply();
+    }
+
+    String pendingReport() {
+        return prefs.getString("pending_report", "");
+    }
+
+    void pendingReport(String value) {
+        prefs.edit().putString("pending_report", value).apply();
     }
 
     long getLastSync() {

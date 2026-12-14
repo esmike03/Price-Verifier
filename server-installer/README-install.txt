@@ -4,7 +4,14 @@ This package installs the Price Verifier web portal that scanners sync from
 (catalog, display media, promos and design). Everything it needs is included;
 the PC does not need internet access to install.
 
-The product catalog can be uploaded as CSV, TXT or an Excel workbook (.xlsx or
+In Product catalog > Import products, choose Pipe without a header for
+POS lists with no column names. Enter the positions starting at 1. If the
+POS stores integer centavos choose Divide by 100. Check the preview against
+known prices. For scheduled file imports use the same layout in Data source.
+The portal keeps the SQLite index, user accounts and reports in .pv-data.
+Keep this folder private and include it in store backups.
+
+The product catalog can be uploaded as CSV, TXT, DAT, PSV, PIPE or an Excel workbook (.xlsx or
 the older .xls) with the same columns (barcode, name, price, and optionally
 uom, category, item_code). An Excel upload is converted to catalog.csv on the
 server, which the scanners then sync as usual.

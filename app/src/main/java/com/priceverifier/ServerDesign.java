@@ -21,7 +21,7 @@ final class ServerDesign {
             "check_layout", "promo_style");
     static final List<String> MEDIA_KEYS = Arrays.asList(
             "scan_prompt_color", "logo_scale_percent", "store_name", "video_shows_logo",
-            "marquee_bg_color", "marquee_text_color", "image_display_seconds", "video_play_seconds");
+            "video_with_sidebar", "marquee_bg_color", "marquee_text_color", "image_display_seconds", "video_play_seconds");
 
     private interface IntSetter {
         void set(int value);
@@ -81,6 +81,14 @@ final class ServerDesign {
             managed.add("video_shows_logo");
             if ((Boolean) videoLogo != settings.isVideoLogoEnabled()) {
                 settings.setVideoLogoEnabled((Boolean) videoLogo);
+                changed = true;
+            }
+        }
+        Object videoSidebar = json.opt("video_with_sidebar");
+        if (videoSidebar instanceof Boolean) {
+            managed.add("video_with_sidebar");
+            if ((Boolean) videoSidebar != settings.isVideoSidebarEnabled()) {
+                settings.setVideoSidebarEnabled((Boolean) videoSidebar);
                 changed = true;
             }
         }

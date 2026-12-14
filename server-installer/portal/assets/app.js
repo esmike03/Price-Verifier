@@ -102,6 +102,7 @@
                 button.setAttribute('aria-selected', on ? 'true' : 'false');
                 button.setAttribute('tabindex', on ? '0' : '-1');
             });
+            if (matched) document.dispatchEvent(new CustomEvent('pv:section', {detail: name}));
             if (matched && persist) { store('pvTab', name); }
             return matched;
         }
@@ -112,7 +113,8 @@
             });
             // Left/right arrows move between tabs, per WAI-ARIA tab pattern.
             button.addEventListener('keydown', function (event) {
-                var step = event.key === 'ArrowRight' ? 1 : (event.key === 'ArrowLeft' ? -1 : 0);
+                var step = ['ArrowRight','ArrowDown'].includes(event.key) ? 1 :
+                    (['ArrowLeft','ArrowUp'].includes(event.key) ? -1 : 0);
                 if (!step) { return; }
                 event.preventDefault();
                 var next = buttons[(index + step + buttons.length) % buttons.length];
@@ -121,8 +123,8 @@
             });
         });
 
-        var initial = (cfg.forcedTab || '') || store('pvTab') || 'media';
-        if (!activate(initial, false)) { activate('media', false); }
+        var initial = (cfg.forcedTab || '') || store('pvTab') || 'overview';
+        if (!activate(initial, false)) { activate('overview', false); }
     })();
 
     /* --- Upload cards ---------------------------------------------------- */
@@ -138,7 +140,7 @@
                 var total = 0;
                 for (var i = 0; i < files.length; i++) { total += files[i].size; }
                 var label = files.length === 1 ? files[0].name : files.length + ' files selected';
-                status.textContent = label + ' · ' + humanBytes(total);
+                status.textContent = label + ' – ' + humanBytes(total);
             });
         }
 
@@ -407,7 +409,7 @@
                     ? '<strong>No products match “' + escapeHtml(needle) + '”</strong>'
                       + '<span class="subtle">Check the spelling, or search with part of the barcode or name.</span>'
                     : '<strong>No products yet</strong>'
-                      + '<span class="subtle">Upload catalog.csv on the Display media tab, or add a product.</span>')
+                      + '<span class="subtle">Open Import products above or add a product.</span>')
                 + '</div></td></tr>';
         }
 
@@ -739,18 +741,18 @@
             var price = promoPrice(promo, regularPrice);
             var tag = promo.label === 'special' ? 'SPECIAL PRICE' : 'PROMO';
             if (buyTake) {
-                preview.innerHTML = escapeHtml(tag + ' · ' + dealText(promo))
+                preview.innerHTML = escapeHtml(tag + ' – ' + dealText(promo))
                     + (regularPrice != null ? ' at ' + escapeHtml(peso(regularPrice)) : '');
             } else if (toNumber(promo.value) == null) {
                 preview.textContent = '';
             } else if (regularPrice == null) {
-                preview.textContent = tag + ' · ' + dealText(promo);
+                preview.textContent = tag + ' – ' + dealText(promo);
             } else if (price >= regularPrice) {
                 preview.textContent = 'The promo price must be lower than the regular price ('
                     + peso(regularPrice) + '). Devices will ignore it.';
             } else {
                 preview.innerHTML = '<s>' + escapeHtml(peso(regularPrice)) + '</s><strong>'
-                    + escapeHtml(peso(price)) + '</strong> · save ' + escapeHtml(peso(regularPrice - price));
+                    + escapeHtml(peso(price)) + '</strong> – save ' + escapeHtml(peso(regularPrice - price));
             }
         }
 
@@ -769,7 +771,7 @@
                     if (item.found) {
                         regularPrice = toNumber(item.price);
                         productHint.classList.remove('warn');
-                        productHint.innerHTML = '<strong>' + escapeHtml(item.name) + '</strong> · regular '
+                        productHint.innerHTML = '<strong>' + escapeHtml(item.name) + '</strong> – regular '
                             + escapeHtml(regularPrice != null ? peso(regularPrice) : item.price);
                     } else {
                         productHint.classList.add('warn');
@@ -893,7 +895,7 @@
                 label: 'PROMO', shortLabel: 'PROMO', was: '₱179.00', now: '₱89.50',
                 saved: '₱89.50', save: 'SAVE ₱89.50', bigTop: '50%', bigBottom: 'OFF',
                 topIsBig: true, badge: '−50%', extra: '', until: 'Until ' + date, untilDate: date,
-                ends: 'Ends in 9 days', bannerTitle: 'PROMO · 50% OFF', bannerDetail: 'Until ' + date,
+                ends: 'Ends in 9 days', bannerTitle: 'PROMO – 50% OFF', bannerDetail: 'Until ' + date,
                 color: '#DC2626', ink: '#B91C1C'
             };
         }
@@ -1021,7 +1023,7 @@
                     case 'tag':
                         return row(chip(deal.label, '', deal.color, deal.ink, true, 'letter-spacing:.16em')
                             + plain(deal.save, 30, 700, '#1E293B') + chip(deal.extra, '#0F172A', '', '#fff', true)
-                            + plain(deal.ends ? '· ' + deal.ends : '', 26, 500, look.meta), 44);
+                            + plain(deal.ends ? '– ' + deal.ends : '', 26, 500, look.meta), 44);
                     case 'poster':
                         return deal.saved ? div('display:flex;align-items:center;gap:' + px(14) + ';margin-top:' + px(30),
                             div('width:' + px(14) + ';height:' + px(14) + ';border-radius:50%;background:' + deal.color)
@@ -1187,7 +1189,7 @@
             $('[data-mock-store-logo]', form).hidden = !showLogo;
             var image = parseInt(valueOf('image_display_seconds'), 10);
             var video = parseInt(valueOf('video_play_seconds'), 10);
-            $('[data-mock-timing]', form).textContent = 'Images ' + (image || 12) + 's · videos '
+            $('[data-mock-timing]', form).textContent = 'Images ' + (image || 12) + 's – videos '
                 + (video > 0 ? video + 's' : 'full length');
         }
 
@@ -1563,7 +1565,22 @@
                 .then(function (response) { return response.ok ? response.text() : Promise.reject(); })
                 .then(function (html) {
                     // Only swap in a real status block (a signed-out session returns nothing).
-                    if (html.indexOf('data-scanner-rows') !== -1) { box.innerHTML = html; }
+                    if (html.indexOf('data-scanner-rows') === -1) return;
+                    var open = Array.from(box.querySelectorAll?.('details[open][data-job]') || [], el => el.dataset.job);
+                    box.innerHTML = html;
+                    if (!panel || !box.querySelectorAll) return;
+                    box.querySelectorAll('details[data-job]').forEach(function (el) {
+                        el.open = open.includes(el.dataset.job);
+                    });
+                    var target = panel.querySelector('select[name=target]');
+                    if (!target || target === document.activeElement) return;
+                    var available = Array.from(box.querySelectorAll('[data-target-serial]'), el => el.textContent);
+                    var current = target.value;
+                    if (current && !available.includes(current)) available.push(current);
+                    if (available.join('|') === Array.from(target.options).slice(1).map(o => o.value).join('|')) return;
+                    target.length = 1;
+                    available.forEach(serial => target.add(new Option(serial, serial)));
+                    target.value = current;
                 })
                 .catch(function () { /* keep showing the last known status */ })
                 .then(function () { refreshing = false; });

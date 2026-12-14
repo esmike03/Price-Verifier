@@ -381,6 +381,27 @@
                 android:textColor="@color/ink"
                 android:textSize="14sp" />
 
+            <CheckBox
+                android:id="@+id/videoSidebarToggle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:buttonTint="@color/brand"
+                android:fontFamily="sans-serif"
+                android:text="@string/idle_video_sidebar_label"
+                android:textColor="@color/ink"
+                android:textSize="14sp" />
+
+            <TextView
+                android:id="@+id/videoSidebarHint"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="32dp"
+                android:lineSpacingExtra="2dp"
+                android:text="@string/idle_video_sidebar_hint"
+                android:textColor="@color/muted"
+                android:textSize="13sp" />
+
         </LinearLayout>
 
         <View

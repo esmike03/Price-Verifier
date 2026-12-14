@@ -16,7 +16,7 @@
 	respond @outside "This server is only available on the local network." 403
 
 	# Same protections the portal's .htaccess gives on Apache/cPanel.
-	@denied path_regexp denied (^|/)\.|upload-config\.php$|catalog-source(-state)?\.php$|scheduled-media\.txt$|device-serials\.txt$|app-update-info\.json$|\.bak|\.tmp|original-4k|android-720p
+	@denied path_regexp denied (^|/)\.|upload-config\.php$|catalog-source(-state)?\.php$|watch-folders(-state)?\.php$|scheduled-media\.txt$|device-serials\.txt$|app-update-info\.json$|\.bak|\.tmp|original-4k|android-720p
 	respond @denied "Forbidden" 403
 
 	# A file that does not exist must answer "404 Not Found". Left alone, the PHP

@@ -34,7 +34,7 @@ $PhpPorts = @(9101, 9102, 9103, 9104)
 $Payload = Join-Path $PSScriptRoot 'files'
 $Version = (Get-Content -Raw (Join-Path $PSScriptRoot 'VERSION')).Trim()
 # Program files replaced on every install; everything else in portal\ is data.
-$PortalCodeFiles = @('index.php', '.htaccess', '.user.ini', 'README-client-upload.txt', 'assets')
+$PortalCodeFiles = @('index.php', '.htaccess', '.user.ini', 'README-client-upload.txt', 'assets', 'lib')
 
 function Say([string]$text, [string]$color = 'Gray') { Write-Host $text -ForegroundColor $color }
 function Step([string]$text) { Write-Host ''; Write-Host "==> $text" -ForegroundColor Cyan }

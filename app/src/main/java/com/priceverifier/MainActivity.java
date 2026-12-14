@@ -112,7 +112,13 @@ public final class MainActivity extends Activity {
     private View idleLogoFrame;
     private int baseLogoSizePx;
     private ImageView idleBanner;
+    // The banner's column beside the sidebar. In sidebar video mode the video is
+    // laid over exactly this area, so the sidebar and scrolling message stay put.
+    private View idleBannerFrame;
     private View idleBannerPlaceholder;
+    // The playing clip's own size, for cropping it to the banner area like a photo.
+    private int videoWidth;
+    private int videoHeight;
     private TextView idleTitle;
     private TextView idleMonth;
     private TextView idleDay;
@@ -307,6 +313,18 @@ public final class MainActivity extends Activity {
 
         idleBanner.addOnLayoutChangeListener((v, left, top, right, bottom,
                                               oldL, oldT, oldR, oldB) -> applyBannerMatrix());
+        idleBannerFrame = findViewById(R.id.idleBannerFrame);
+        // The banner area moves when the scrolling message is shown or hidden; keep
+        // a sidebar video on top of it and record the sizes Admin shows.
+        idleBannerFrame.addOnLayoutChangeListener((v, left, top, right, bottom,
+                                                   oldL, oldT, oldR, oldB) -> {
+            recordMediaAreaSizes();
+            if (videoRequested) {
+                applyVideoBounds();
+            }
+        });
+        idleVideo.addOnLayoutChangeListener((v, left, top, right, bottom,
+                                             oldL, oldT, oldR, oldB) -> applyVideoTransform());
 
         showIdle();
         handleScannerIntent(getIntent());
@@ -378,10 +396,11 @@ public final class MainActivity extends Activity {
         if (!autoSyncRunning.compareAndSet(false, true)) {
             return;
         }
-        settings.setLastAutoSyncDay(dayKey(Calendar.getInstance()));
+        final int day = dayKey(Calendar.getInstance());
         syncExecutor.execute(() -> {
             try {
                 LanSync.Result result = new LanSync(database, settings).run(url);
+                if (url.equals(settings.getLanUrl())) settings.dailySucceeded(day);
                 handler.post(this::updateLastSync);
                 if (result.anythingChanged()) {
                     handler.post(() -> {
@@ -398,7 +417,8 @@ public final class MainActivity extends Activity {
                         }
                     });
                 }
-            } catch (Exception ignored) {
+            } catch (Exception failed) {
+                if (url.equals(settings.getLanUrl())) settings.retryLater();
             } finally {
                 autoSyncRunning.set(false);
             }
@@ -421,7 +441,7 @@ public final class MainActivity extends Activity {
         }
         checkInExecutor.execute(() -> {
             try {
-                RemoteSync.Request request = RemoteSync.poll(this, url);
+                RemoteSync.Request request = RemoteSync.poll(this, url, database, settings);
                 if (request == null || request.id <= settings.getHandledSyncRequest()) {
                     return;
                 }
@@ -450,14 +470,12 @@ public final class MainActivity extends Activity {
     /** Runs on the sync thread: does what the portal asked and reports back. */
     private void carryOutRemoteRequest(RemoteSync.Request request, String url) {
         if (!request.isSupported()) {
-            settings.setHandledSyncRequest(request.id);
             RemoteSync.report(this, url, request.id, false, "This app version cannot do that; update the app.");
             return;
         }
         if (request.appUpdate) {
             // Checked again even when "Later" was chosen for this version before.
             AppUpdate.Info info = AppUpdate.check(this, url);
-            settings.setHandledSyncRequest(request.id);
             if (info == null) {
                 RemoteSync.report(this, url, request.id, true, "no newer app version on the server");
                 return;
@@ -479,7 +497,7 @@ public final class MainActivity extends Activity {
         String message;
         try {
             // Like the daily sync, only files that changed on the server are downloaded.
-            LanSync.Result result = new LanSync(database, settings).run(url, request.scope, false);
+            LanSync.Result result = new LanSync(database, settings).run(url, request.scope, request.rebuild);
             ok = true;
             message = AdminActivity.summarizeSync(result);
             handler.post(this::updateLastSync);
@@ -497,7 +515,6 @@ public final class MainActivity extends Activity {
         }
         // Marked done either way: a failing sync is not repeated at every
         // check; the portal shows the error and the request can be made again.
-        settings.setHandledSyncRequest(request.id);
         RemoteSync.report(this, url, request.id, ok, message);
     }
 
@@ -507,7 +524,7 @@ public final class MainActivity extends Activity {
             return false;
         }
         Calendar now = Calendar.getInstance();
-        if (settings.getLastAutoSyncDay() == dayKey(now)) {
+        if (!settings.canRetry() || settings.getLastAutoSyncDay() == dayKey(now)) {
             return false;
         }
         int nowMinutes = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE);
@@ -746,6 +763,7 @@ public final class MainActivity extends Activity {
 
         handler.removeCallbacks(resetRunnable);
         Product product = database.findByBarcode(barcode);
+        ScanCounts.record(this, settings.getLanUrl(), product == null ? barcode : product.barcode, product != null);
         if (product == null) {
             showNotFound(barcode);
         } else {
@@ -1157,6 +1175,7 @@ public final class MainActivity extends Activity {
         currentVideoTurnMs = Math.max(1L, turnMs);
         pendingVideoSeekMs = Math.max(0, seekPositionMs);
         videoRequested = true;
+        applyVideoBounds();
         showVideoStoreName();
         handler.removeCallbacks(videoPrepareTimeout);
         handler.postDelayed(videoPrepareTimeout, VIDEO_PREPARE_TIMEOUT_MS);
@@ -1193,6 +1212,17 @@ public final class MainActivity extends Activity {
             videoPlayer.setSurface(videoSurface);
             videoPlayer.setDataSource(videoFile.getAbsolutePath());
             videoPlayer.setLooping(!currentVideoPlayOnce);
+            videoWidth = 0;
+            videoHeight = 0;
+            applyVideoTransform();
+            videoPlayer.setOnVideoSizeChangedListener((mp, width, height) -> {
+                if (mp != videoPlayer) {
+                    return;
+                }
+                videoWidth = width;
+                videoHeight = height;
+                applyVideoTransform();
+            });
             videoPlayer.setOnCompletionListener(mp -> {
                 if (!currentVideoPlayOnce || mp != videoPlayer) {
                     return;
@@ -1268,6 +1298,14 @@ public final class MainActivity extends Activity {
         if (videoStoreName == null) {
             return;
         }
+        if (settings.isVideoSidebarEnabled()) {
+            // The sidebar already shows the logo and store title beside the video.
+            videoStoreName.setVisibility(View.GONE);
+            if (videoStoreLogo != null) {
+                videoStoreLogo.setVisibility(View.GONE);
+            }
+            return;
+        }
         if (videoStoreLogo != null && settings.isVideoLogoEnabled()) {
             Bitmap logo = decode(settings.logoFile());
             if (logo != null) {
@@ -1291,12 +1329,89 @@ public final class MainActivity extends Activity {
         }
     }
 
+    /**
+     * Places the video view: over the whole display area (the original behaviour),
+     * or, with the sidebar option on, over just the banner area beside the clock,
+     * logo and date, so a video takes the place a photo has.
+     */
+    private void applyVideoBounds() {
+        if (idleVideo == null || !(idleVideo.getLayoutParams() instanceof FrameLayout.LayoutParams)) {
+            return;
+        }
+        FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) idleVideo.getLayoutParams();
+        int width = ViewGroup.LayoutParams.MATCH_PARENT;
+        int height = ViewGroup.LayoutParams.MATCH_PARENT;
+        int left = 0;
+        int top = 0;
+        int gravity = android.view.Gravity.CENTER;
+        View parent = (View) idleVideo.getParent();
+        if (settings.isVideoSidebarEnabled() && idleBannerFrame != null && parent != null
+                && idleBannerFrame.getWidth() > 0 && idleBannerFrame.getHeight() > 0) {
+            int[] frameAt = new int[2];
+            int[] parentAt = new int[2];
+            idleBannerFrame.getLocationInWindow(frameAt);
+            parent.getLocationInWindow(parentAt);
+            width = idleBannerFrame.getWidth();
+            height = idleBannerFrame.getHeight();
+            left = frameAt[0] - parentAt[0];
+            top = frameAt[1] - parentAt[1];
+            gravity = android.view.Gravity.TOP | android.view.Gravity.START;
+        }
+        if (params.width != width || params.height != height || params.leftMargin != left
+                || params.topMargin != top || params.gravity != gravity) {
+            params.width = width;
+            params.height = height;
+            params.setMargins(left, top, 0, 0);
+            params.gravity = gravity;
+            idleVideo.setLayoutParams(params);
+        }
+        applyVideoTransform();
+    }
+
+    /**
+     * In sidebar mode, crops the clip from the center to fill the banner area,
+     * exactly as a photo is shown there. Full-screen playback keeps the original
+     * stretch-to-fit, so existing stores see no change unless they turn it on.
+     */
+    private void applyVideoTransform() {
+        if (idleVideo == null) {
+            return;
+        }
+        int viewWidth = idleVideo.getWidth();
+        int viewHeight = idleVideo.getHeight();
+        Matrix matrix = new Matrix();
+        if (settings.isVideoSidebarEnabled() && videoWidth > 0 && videoHeight > 0
+                && viewWidth > 0 && viewHeight > 0) {
+            float videoAspect = videoWidth / (float) videoHeight;
+            float viewAspect = viewWidth / (float) viewHeight;
+            float scaleX = videoAspect > viewAspect ? videoAspect / viewAspect : 1f;
+            float scaleY = videoAspect > viewAspect ? 1f : viewAspect / videoAspect;
+            matrix.setScale(scaleX, scaleY, viewWidth / 2f, viewHeight / 2f);
+        }
+        idleVideo.setTransform(matrix);
+    }
+
+    /** Saves the banner-area and full-screen sizes in pixels for the Admin media hint. */
+    private void recordMediaAreaSizes() {
+        if (idleBannerFrame == null || displayArea == null) {
+            return;
+        }
+        int bannerWidth = idleBannerFrame.getWidth();
+        int bannerHeight = idleBannerFrame.getHeight();
+        int fullWidth = displayArea.getWidth();
+        int fullHeight = displayArea.getHeight();
+        if (bannerWidth > 0 && bannerHeight > 0 && fullWidth > 0 && fullHeight > 0) {
+            settings.setMediaAreaSizes(bannerWidth, bannerHeight, fullWidth, fullHeight);
+        }
+    }
+
     private void releaseVideoPlayer() {
         if (videoPlayer != null) {
             try {
                 videoPlayer.setOnPreparedListener(null);
                 videoPlayer.setOnErrorListener(null);
                 videoPlayer.setOnCompletionListener(null);
+                videoPlayer.setOnVideoSizeChangedListener(null);
                 videoPlayer.reset();
                 videoPlayer.release();
             } catch (Exception ignored) {
@@ -1468,12 +1583,12 @@ public final class MainActivity extends Activity {
         }
     }
 
-    /** Shows when the last server sync succeeded; LanSync records it only on success. */
+    /** Only a successful catalog check advances the customer-facing timestamp. */
     private void updateLastSync() {
         if (idleLastSync == null || settings == null) {
             return;
         }
-        long last = settings.getLastSync();
+        long last = settings.lastChecked("catalog");
         // The date and time followed by "Sync", shorter than a "Last sync:" label in front.
         idleLastSync.setText(last > 0
                 ? getString(R.string.idle_last_sync, lastSyncFormat.format(new Date(last)))

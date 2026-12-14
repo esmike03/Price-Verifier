@@ -1,5 +1,7 @@
 # Project analysis
 
+This historical review predates v7. See the [current setup and import guide](../README.md) for the updated portal and scanner.
+
 Reviewed on 2026-10-02. This is a source and configuration review, with Android build and portal syntax checks. No application behavior or server configuration was changed.
 
 ## Source locations and baseline

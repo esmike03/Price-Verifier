@@ -5,10 +5,18 @@ Scanner status checks (no running server or real device required):
   From the project root:
     php server-installer/tests/scanner-status.php
     node server-installer/tests/scanner-status-ui.cjs
+    php server-installer/tests/prices.php
+    node server-installer/tests/portal-v7.cjs
+    .\gradlew.bat :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
   Check offline expiry, reconnection, legacy intervals, request status and
   browser polling without changing actual portal data.
 
-GitHub Actions runs these two scanner checks, plus PHP and JavaScript syntax
+The portal integration suite starts an isolated loopback PHP server using
+a temporary folder. It requires Node 22 or newer and PHP with PDO SQLite.
+Set PHP_BINARY to the PHP executable if it is outside PATH. The Android
+checks need JDK 17 or 21 and the Android 36 SDK.
+
+GitHub Actions runs the portal and scanner checks, plus PHP and JavaScript syntax
 checks, when a pull request or a push to main changes the relevant portal or
 test files. The workflow is .github/workflows/scanner-status.yml and can also
 be started manually from Actions. It uses Ubuntu 24.04 with Node.js 24 and the

@@ -22,7 +22,7 @@ SERVICE=price-verifier
 SVC_USER=priceverifier
 QUIET="${QUIET:-0}"
 # Program files replaced on every install; everything else in portal/ is data.
-CODE_FILES=(index.php .htaccess .user.ini README-client-upload.txt assets)
+CODE_FILES=(index.php .htaccess .user.ini README-client-upload.txt assets lib)
 
 say()  { printf '%s\n' "$*"; }
 step() { printf '\n\033[36m==> %s\033[0m\n' "$*"; }

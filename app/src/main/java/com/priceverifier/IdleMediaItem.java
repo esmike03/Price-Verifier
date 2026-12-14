@@ -4,7 +4,6 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Matcher;
@@ -165,9 +164,10 @@ final class IdleMediaItem {
     }
 
     private static void sort(List<IdleMediaItem> items) {
-        Collections.sort(items, Comparator
-                .comparingLong((IdleMediaItem item) -> item.endAtMillis)
-                .thenComparing(item -> item.file.getName().toLowerCase(Locale.US)));
+        Collections.sort(items, (a, b) -> {
+            int end = Long.compare(a.endAtMillis, b.endAtMillis);
+            return end != 0 ? end : a.file.getName().compareToIgnoreCase(b.file.getName());
+        });
     }
 
     private static Type typeFromName(String name) {

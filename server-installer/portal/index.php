@@ -26,6 +26,7 @@ const DEVICE_SYNC_SCOPES = [
     'videos' => 'Sync videos',
     'app' => 'App update',
     'all' => 'Sync everything',
+    'rebuild' => 'Rebuild catalog',
 ];
 // The requests every app version with force sync understands; the others need
 // an app that reports its check-in interval.
@@ -39,6 +40,16 @@ const SOURCE_LOCK_FILE = __DIR__ . '/.catalog-source.lock';
 // Touched each time the scheduler checks in, so the portal can tell when it is not running.
 const SOURCE_TICK_FILE = __DIR__ . '/.catalog-source.tick';
 const SOURCE_MAX_ROWS = 1000000;
+
+require_once __DIR__ . '/lib/operations.php';
+require_once __DIR__ . '/lib/catalog.php';
+require_once __DIR__ . '/lib/upload-card.php';
+require_once __DIR__ . '/lib/watch-folders.php';
+
+if (isset($_GET['catalog_manifest']) || isset($_GET['catalog_delta'])) {
+    serveCatalogRevision();
+    exit;
+}
 
 // Scanners check in every few seconds; answer before a session is started so
 // those requests do not each leave a session file behind.
@@ -85,6 +96,9 @@ function requireCsrf(): void
 
 function setFlash(string $message, string $type = 'success'): void
 {
+    if (!empty($_SESSION['authenticated']) && $type === 'success') {
+        portalLog((string)($_POST['action'] ?? 'portal'), $message);
+    }
     $_SESSION['flash'] = ['message' => $message, 'type' => $type];
 }
 
@@ -433,16 +447,20 @@ function asset(string $relative): string
 function icon(string $name): string
 {
     $paths = [
-        'tag' => '<path d="M3 11V5a2 2 0 0 1 2-2h6l10 10-8 8L3 11Z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
-        'list' => '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
-        'phone' => '<rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/>',
-        'image' => '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 16-5-5L5 20"/>',
+        'home' => '<path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/>',
+        'activity' => '<path d="M2 12h5l3-9 4 18 3-9h5"/>',
+        'settings' => '<path d="M3 6h5m4 0h9M3 18h9m4 0h5"/><circle cx="10" cy="6" r="2.5"/><circle cx="14" cy="18" r="2.5"/>',
+        'scan' => '<path d="M3 8V4h4m10 0h4v4M3 16v4h4m10 0h4v-4M7 9v6m3-6v6m3-6v6m4-6v6"/>',
+        'tag' => '<path d="M3 11V5a2 2 0 0 1 2-2h6l10 10-8 8L3 11Z"/>',
+        'list' => '<path d="M8 6h13M8 12h13M8 18h13M3 6h2M3 12h2M3 18h2"/>',
+        'phone' => '<rect x="6" y="2" width="12" height="20" rx="2"/><path d="M9 18h6"/>',
+        'image' => '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m21 16-5-5L5 20"/>',
         'banner' => '<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M2 14h20"/>',
         'film' => '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="M7 4v16M17 4v16M2 12h20M2 8h5M2 16h5M17 8h5M17 16h5"/>',
         'video' => '<rect x="2" y="5" width="14" height="14" rx="2"/><path d="m22 8-6 4 6 4V8Z"/>',
         'text' => '<path d="M4 7V5h16v2M9 5v14M15 19H9"/>',
         'search' => '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
-        'grip' => '<circle cx="9" cy="6" r="1.4"/><circle cx="15" cy="6" r="1.4"/><circle cx="9" cy="12" r="1.4"/><circle cx="15" cy="12" r="1.4"/><circle cx="9" cy="18" r="1.4"/><circle cx="15" cy="18" r="1.4"/>',
+        'grip' => '<path d="M5 9h14M5 15h14"/>',
         'chevron' => '<path d="m9 6 6 6-6 6"/>',
         'lock' => '<rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',
         'sun' => '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
@@ -454,7 +472,7 @@ function icon(string $name): string
         'chevron-left' => '<path d="m15 6-6 6 6 6"/>',
         'box' => '<path d="m21 8-9-5-9 5 9 5 9-5Z"/><path d="M3 8v8l9 5 9-5V8M12 13v8"/>',
         'database' => '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v7c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12v7c0 1.7 3.6 3 8 3s8-1.3 8-3v-7"/>',
-        'palette' => '<path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.5-.8 1.5-1.5 0-.9-.7-1.2-.7-2 0-.8.7-1.5 1.5-1.5H17a4 4 0 0 0 4-4c0-5-4-9-9-9Z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10" cy="7" r="1.2"/><circle cx="15" cy="7.5" r="1.2"/>',
+        'palette' => '<path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.5-.8 1.5-1.5 0-.9-.7-1.2-.7-2 0-.8.7-1.5 1.5-1.5H17a4 4 0 0 0 4-4c0-5-4-9-9-9Z"/><path d="M6 13a6 6 0 0 1 10-6"/>',
     ];
     $body = $paths[$name] ?? $paths['tag'];
     return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" '
@@ -512,6 +530,7 @@ function deviceSyncDecode(string $raw): array
     $state = is_array($json) ? $json : [];
     return [
         'request' => isset($state['request']) && is_array($state['request']) ? $state['request'] : null,
+        'jobs' => is_array($state['jobs'] ?? null) ? $state['jobs'] : [],
         'devices' => isset($state['devices']) && is_array($state['devices']) ? $state['devices'] : [],
     ];
 }
@@ -568,6 +587,7 @@ function deviceOnlineSeconds(array $device): int
 /** Whether this scanner's app can carry out a request of the given kind. */
 function deviceUnderstandsScope(array $device, string $scope): bool
 {
+    if ($scope === 'rebuild') return ($device['protocol'] ?? 0) >= 7;
     return in_array($scope, DEVICE_SYNC_BASIC_SCOPES, true) || (int) ($device['every'] ?? 0) > 0;
 }
 
@@ -596,13 +616,27 @@ function outputDevicePoll(): void
     $address = (string) ($_SERVER['REMOTE_ADDR'] ?? '');
     $now = time();
     try {
-        $state = deviceSyncUpdate(static function (array &$state) use ($serial, $app, $every, $done, $ok, $message, $address, $now): void {
+        $protocol = (int)($_GET['protocol'] ?? 0);
+        $next = null;
+        $analytics = $protocol >= 7 && portalSetting('analytics') === '1';
+        $accepted = $analytics ? receiveCounts($serial) : null;
+        $state = deviceSyncUpdate(static function (array &$state) use ($serial, $app, $every, $done, $ok, $message, $address, $now, $protocol, &$next): void {
             $device = isset($state['devices'][$serial]) && is_array($state['devices'][$serial])
                 ? $state['devices'][$serial] : [];
             $device['seen'] = $now;
             $device['app'] = $app;
             $device['ip'] = $address;
             $device['every'] = $every;
+            $device['protocol'] = $protocol;
+            if ($protocol >= 7) {
+                $next = nextDeviceJob($state, $serial, $done, $ok, $message, $now);
+                $device['revision'] = substr((string)($_GET['revision'] ?? ''), 0, 64);
+                $device['model'] = substr((string)($_GET['model'] ?? ''), 0, 50);
+                $device['error'] = substr((string)($_GET['error'] ?? ''), 0, 160);
+                foreach (['catalog_at','images_at','videos_at','promos_at','design_at','free_mb','api'] as $key) {
+                    $device[$key] = max(0, (int)($_GET[$key] ?? 0));
+                }
+            }
             if ($done > 0) {
                 $device['done'] = $done;
                 $device['done_at'] = $now;
@@ -622,13 +656,14 @@ function outputDevicePoll(): void
         echo json_encode(['error' => 'state']);
         exit;
     }
-    $request = $state['request'];
+    $request = $protocol >= 7 ? $next : $state['request'];
+    if ($protocol < 7 && ($request['scope'] ?? '') === 'rebuild') $request = null;
     // An older app would treat a kind of request it does not know as "sync
     // items", so it is not given one; the Scanners tab says it needs an update.
-    if ($request !== null && !deviceUnderstandsScope(['every' => $every], (string) ($request['scope'] ?? 'items'))) {
+    if ($request !== null && !deviceUnderstandsScope(['every' => $every, 'protocol' => $protocol], (string) ($request['scope'] ?? 'items'))) {
         $request = null;
     }
-    echo json_encode(['request' => $request === null ? null : [
+    echo json_encode(['analytics'=>$analytics, 'accepted'=>$accepted, 'request' => $request === null ? null : [
         'id' => (int) ($request['id'] ?? 0),
         'scope' => (string) ($request['scope'] ?? 'items'),
         'age' => max(0, $now - (int) ($request['at'] ?? 0)),
@@ -636,16 +671,27 @@ function outputDevicePoll(): void
     exit;
 }
 
-/** Records a "sync now" request for the scanners to pick up: one of DEVICE_SYNC_SCOPES. */
-function requestDeviceSync(string $scope): void
+/** Jobs never authorize a device. Only a serial compiled into the app can unlock Admin. */
+function requestDeviceSync(string $scope, string $target = ''): void
 {
     if (!isset(DEVICE_SYNC_SCOPES[$scope])) {
         throw new RuntimeException('Choose what the scanners should sync.');
     }
-    deviceSyncUpdate(static function (array &$state) use ($scope): void {
-        // Millisecond time, so every request has a higher id than the one before.
-        $id = max((int) floor(microtime(true) * 1000), (int) ($state['request']['id'] ?? 0) + 1);
-        $state['request'] = ['id' => $id, 'scope' => $scope, 'at' => time()];
+    deviceSyncUpdate(static function (array &$state) use ($scope, $target): void {
+        if ($target !== '' && ($state['devices'][$target]['protocol'] ?? 0) < 7) {
+            throw new RuntimeException('Individual requests require a scanner running v7.');
+        }
+        $jobs = array_values(array_filter($state['jobs'], static function ($job) {
+            return $job['at'] >= time() - 86400;
+        }));
+        if (count($jobs) >= 100) throw new RuntimeException('The 24-hour queue is full. Please retry later.');
+        $last = end($jobs);
+        $id = max((int)floor(microtime(true) * 1000), (int)($last['id'] ?? 0) + 1,
+            (int)($state['request']['id'] ?? 0) + 1);
+        $job = ['id'=>$id, 'scope'=>$scope, 'at'=>time(), 'target'=>$target];
+        $jobs[] = $job;
+        $state['jobs'] = $jobs;
+        if ($target === '') $state['request'] = $job;
     });
 }
 
@@ -664,6 +710,13 @@ function scannerStatus(): array
     $request = $state['request'];
     // Scanners ignore a request older than a day; they have had a daily sync since.
     $active = $request !== null && $now - (int) ($request['at'] ?? 0) <= 86400;
+    $results = [];
+    foreach ($state['jobs'] ?? [] as $job) {
+        if ($request && $job['id'] === $request['id']) {
+            $results = $job['results'] ?? [];
+            break;
+        }
+    }
     $devices = [];
     $online = 0;
     $finished = 0;
@@ -673,7 +726,13 @@ function scannerStatus(): array
         $online += $isOnline ? 1 : 0;
         $sync = 'none';
         $message = '';
-        if ($request !== null && (int) ($device['done'] ?? 0) === (int) ($request['id'] ?? -1)) {
+        // A later individual job must not overwrite the last broadcast's outcome.
+        if (isset($results[$serial])) {
+            $sync = $results[$serial]['ok'] ? 'done' : 'failed';
+            $message = $results[$serial]['message'];
+            $device['done_at'] = $results[$serial]['at'];
+            $finished += $sync === 'done' ? 1 : 0;
+        } elseif ($request !== null && (int) ($device['done'] ?? 0) === (int) ($request['id'] ?? -1)) {
             $sync = !empty($device['ok']) ? 'done' : 'failed';
             $message = (string) ($device['message'] ?? '');
             $finished += $sync === 'done' ? 1 : 0;
@@ -688,6 +747,7 @@ function scannerStatus(): array
             'ip' => (string) ($device['ip'] ?? ''),
             'seen' => $seen,
             'online' => $isOnline,
+            'info' => $device,
             'sync' => $sync,
             'message' => $message,
             'done_at' => (int) ($device['done_at'] ?? 0),
@@ -732,9 +792,9 @@ function renderScannerStatus(array $status): string
                 No scanner has checked in yet. Scanners appear here once they run app v6 or newer with this server's address.
             <?php else: ?>
                 <?= (int) $status['online'] ?> of <?= count($devices) ?> online<?php if ($request !== null): ?>
-                &middot; last request: <strong><?= h(DEVICE_SYNC_SCOPES[(string) ($request['scope'] ?? '')] ?? 'Sync') ?></strong>,
+                – last broadcast: <strong><?= h(DEVICE_SYNC_SCOPES[(string) ($request['scope'] ?? '')] ?? 'Sync') ?></strong>,
                 <?= h(agoLabel($status['now'] - (int) $request['at'], (int) $request['at'])) ?>
-                &middot; <?= (int) $status['finished'] ?> of <?= count($devices) ?> done<?php endif; ?>
+                – <?= (int) $status['finished'] ?> of <?= count($devices) ?> done<?php endif; ?>
             <?php endif; ?></p>
         </div>
         <span class="tag neutral">Updates every second</span>
@@ -745,18 +805,29 @@ function renderScannerStatus(array $status): string
             <thead>
             <tr>
                 <th>Scanner</th>
-                <th>App</th>
+                <th>Device</th>
+                <th>Catalog</th>
                 <th>Connection</th>
-                <th>Last request</th>
+                <th>Last broadcast</th>
                 <th><span class="sr-only">Actions</span></th>
             </tr>
             </thead>
             <tbody>
             <?php foreach ($devices as $device): ?>
                 <tr>
-                    <td><strong><?= h($device['serial']) ?></strong><?php if ($device['ip'] !== ''): ?>
+                    <td><strong<?= ($device['info']['protocol'] ?? 0) >= 7 ? ' data-target-serial' : '' ?>><?= h($device['serial']) ?></strong><?php if ($device['ip'] !== ''): ?>
                         <div class="subtle"><?= h($device['ip']) ?></div><?php endif; ?></td>
-                    <td><?= h($device['app'] !== '' ? $device['app'] : '-') ?></td>
+                    <td><?= h($device['app'] ?: '-') ?><div class="subtle"><?= h($device['info']['model'] ?? '') ?></div>
+                        <?php if (!empty($device['info']['api'])): ?><small>API <?= (int)$device['info']['api'] ?> – <?= (int)$device['info']['free_mb'] ?> MB free</small><?php endif; ?></td>
+                    <td><?php $info = $device['info']; ?>
+                        <code><?= h(substr($info['revision'] ?? '',0,10) ?: '—') ?></code>
+                        <div class="subtle"><?= !empty($info['catalog_at']) ? h(date('M j, H:i', $info['catalog_at'])) : 'No verified time' ?></div>
+                        <?php foreach (['promos','images','videos','design'] as $component):
+                            if (empty($info[$component . '_at'])) continue; ?>
+                            <div class="subtle"><?= ucfirst($component) ?> <?= h(date('M j, H:i', $info[$component . '_at'])) ?></div>
+                        <?php endforeach; ?>
+                        <?php if (!empty($info['error'])): ?><span class="sync-error"><?= h($info['error']) ?></span><?php endif; ?>
+                    </td>
                     <td>
                         <span class="status-pill <?= $device['online'] ? 'active' : 'ended' ?>"><?= $device['online'] ? 'Online' : 'Offline' ?></span>
                         <div class="subtle">seen <?= h(agoLabel($status['now'] - $device['seen'], $device['seen'])) ?></div>
@@ -764,7 +835,7 @@ function renderScannerStatus(array $status): string
                     <td>
                         <?php if ($device['sync'] === 'done'): ?>
                             <span class="status-pill active">Done</span>
-                            <div class="subtle"><?= h(agoLabel($status['now'] - $device['done_at'], $device['done_at'])) ?><?= $device['message'] !== '' ? ' &middot; ' . h($device['message']) : '' ?></div>
+                            <div class="subtle"><?= h(agoLabel($status['now'] - $device['done_at'], $device['done_at'])) ?><?= $device['message'] !== '' ? ' – ' . h($device['message']) : '' ?></div>
                         <?php elseif ($device['sync'] === 'failed'): ?>
                             <span class="status-pill failed">Failed</span>
                             <div class="subtle"><?= h($device['message'] !== '' ? $device['message'] : 'The scanner could not do it.') ?></div>
@@ -782,7 +853,7 @@ function renderScannerStatus(array $status): string
                         <?php endif; ?>
                     </td>
                     <td class="num">
-                        <?php if (!$device['online']): ?>
+                        <?php if (!$device['online'] && portalCan(portalRole(), 'forget_scanner')): ?>
                         <form method="post">
                             <input type="hidden" name="csrf" value="<?= h(csrfToken()) ?>">
                             <input type="hidden" name="action" value="forget_scanner">
@@ -836,9 +907,9 @@ function slots(): array
     return [
         'catalog' => [
             'label' => 'Product catalog',
-            'hint' => 'CSV, TXT or Excel (.xlsx, .xls)',
+            'hint' => 'CSV, TXT, PSV, DAT or Excel',
             'format' => 'barcode,name,uom,category,price,item_code',
-            'accept' => '.csv,.txt,.xlsx,.xls,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel',
+            'accept' => '.csv,.txt,.psv,.dat,.pipe,.xlsx,.xls,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel',
             'files' => ['catalog.csv', 'catalog.txt'],
             'max' => 100 * 1024 * 1024,
         ],
@@ -996,8 +1067,8 @@ function chooseTarget(string $slotKey, string $tempPath, string $originalName): 
             }
             return 'catalog.csv';
         }
-        if (!in_array($ext, ['csv', 'txt'], true) || !textFileIsSafe($tempPath)) {
-            throw new RuntimeException('Upload a valid CSV, TXT or Excel (.xlsx, .xls) product catalog.');
+        if (!in_array($ext, ['csv', 'txt', 'psv', 'dat', 'pipe'], true) || !textFileIsSafe($tempPath)) {
+            throw new RuntimeException('Upload a CSV, TXT, PSV, DAT, PIPE or Excel product catalog.');
         }
         return $ext === 'csv' ? 'catalog.csv' : 'catalog.txt';
     }
@@ -1243,8 +1314,8 @@ function catalogCell(array $row, int $index): string
 /** Display-only peso formatting; the stored catalog value is left untouched. */
 function catalogPriceLabel(string $price): string
 {
-    $clean = str_replace([',', "\u{20B1}", ' '], '', $price);
-    return is_numeric($clean) ? "\u{20B1}" . number_format((float) $clean, 2) : $price;
+    $clean = catalogMoney($price);
+    return $clean !== null ? '₱' . number_format((float)$clean, 2) : $price;
 }
 
 function activeCatalogPath(): string
@@ -1449,17 +1520,25 @@ function catalogSchemaFromHeaders(array $headerRow): ?array
  * either replaces it or, with $merge, is added to it (matched by barcode).
  * Returns the row counts and the catalog file name for the upload message.
  */
-function replaceCatalogUpload(string $tempPath, string $originalName, string $targetName, bool $merge = false): array
+function replaceCatalogUpload(string $tempPath, string $originalName, string $targetName, bool $merge = false,
+                              array $options = [], bool $fromUpload = true): array
 {
+    catalogLock();
     $staged = __DIR__ . '/.upload-' . bin2hex(random_bytes(8)) . '.tmp';
-    if (!move_uploaded_file($tempPath, $staged)) {
-        throw new RuntimeException('The server could not move the uploaded file.');
+    // A watched-folder file is copied, so the original stays in its folder.
+    if ($fromUpload ? !move_uploaded_file($tempPath, $staged) : !@copy($tempPath, $staged)) {
+        @unlink($staged);
+        throw new RuntimeException($fromUpload ? 'The server could not move the uploaded file.'
+            : 'The server could not copy the catalog file. It may still be open in another program.');
     }
     $temporary = [$staged];
     try {
         $excel = in_array(strtolower(pathinfo($originalName, PATHINFO_EXTENSION)), ['xlsx', 'xls'], true);
         $numericBarcodes = 0;
         if ($excel) {
+            if (($options['catalog_format'] ?? 'headers') !== 'headers' || ($options['price_places'] ?? '0') !== '0') {
+                throw new RuntimeException('Use column names and prices in pesos for Excel, or export the sheet as text.');
+            }
             // By content, not by name: an .xls is sometimes a renamed .xlsx and the reverse.
             $converted = excelWorkbookKind($staged) === 'xls' ? xlsToCatalogCsv($staged) : xlsxToCatalogCsv($staged);
             $source = $converted['path'];
@@ -1467,17 +1546,11 @@ function replaceCatalogUpload(string $tempPath, string $originalName, string $ta
             $temporary[] = $source;
         } else {
             $source = $staged;
-            $header = fopen($staged, 'rb');
-            $headerRow = $header === false ? false : fgetcsv($header);
-            if ($header !== false) {
-                fclose($header);
-            }
-            if (is_array($headerRow) && catalogUsesCustomHeaders($headerRow)) {
-                $source = csvToStandardCatalog($staged);
-                $temporary[] = $source;
-            }
         }
-        $stats = catalogUploadStats($source);
+        $stats = [];
+        $source = normalizeUpload($source, $merge, $stats, $options);
+        $temporary[] = $source;
+        $targetName = 'catalog.csv';
         $stats['excel'] = $excel;
         $stats['numericBarcodes'] = $numericBarcodes;
         if ($stats['valid'] === 0) {
@@ -1497,14 +1570,7 @@ function replaceCatalogUpload(string $tempPath, string $originalName, string $ta
             $stats['merged']['ready'] = catalogUploadStats($source)['valid'];
         }
         $stats['target'] = $targetName;
-        @chmod($source, 0644);
-        $target = __DIR__ . '/' . $targetName;
-        if (!@rename($source, $target)) {
-            @unlink($target);
-            if (!@rename($source, $target)) {
-                throw new RuntimeException('The server could not replace the existing file.');
-            }
-        }
+        publishCatalogFile($source, __DIR__ . '/' . $targetName);
         return $stats;
     } finally {
         foreach (array_unique($temporary) as $file) {
@@ -1557,9 +1623,9 @@ function mergeCatalogUpload(string $upload, string $current): array
         $schema = is_array($headerRow) ? catalogSchemaFromHeaders($headerRow) : null;
         while ($schema !== null && ($row = fgetcsv($in)) !== false) {
             $item = catalogItemFromRow($row, $schema);
-            // Same rule as the "items ready to sync" count; a later row for a barcode wins.
+            // Keep the first valid occurrence, matching the POS export.
             if ($item !== null && !isScientificBarcode($item['barcode']) && catalogPriceIsValid($item['price'])) {
-                $incoming[$item['barcode']] = $item;
+                $incoming[$item['barcode']] ??= $item;
             }
         }
     } finally {
@@ -1646,9 +1712,7 @@ function isScientificBarcode(string $barcode): bool
 /** Mirrors the app's price parser: a number with an optional currency prefix. */
 function catalogPriceIsValid(string $price): bool
 {
-    $cleaned = preg_replace('/^(?:php|p|\$|\x{20B1})\s*/iu', '', str_replace(',', '', trim($price)));
-    $cleaned = preg_replace('/\s+/', '', (string) $cleaned);
-    return preg_match('/^(\d+(\.\d*)?|\.\d+)$/', (string) $cleaned) === 1;
+    return catalogMoney($price) !== null;
 }
 
 /** Checks a staged catalog and counts the rows scanners will import. */
@@ -2465,6 +2529,7 @@ function catalogPriceFromCell(string $value): string
 function catalogItemFromRow(array $row, array $schema): ?array
 {
     $barcode = preg_replace('/\s+/', '', catalogCell($row, $schema['barcode']));
+    $barcode = preg_replace('/^([0-9]+)\.0$/D', '$1', $barcode);
     $name = catalogCell($row, $schema['name']);
     if ($barcode === '' || $name === '') {
         return null;
@@ -2508,6 +2573,8 @@ function readCatalogItems(string $path): array
 
 function catalogPage(string $query, int $page, int $pageSize): array
 {
+    $indexed = indexedCatalogPage($query, $page, $pageSize);
+    if ($indexed !== null) return $indexed;
     $path = activeCatalogPath();
     if (!is_file($path)) {
         return ['items' => [], 'total' => 0, 'shown' => 0, 'page' => 1, 'pages' => 1];
@@ -2622,10 +2689,10 @@ function catalogItemFromInput(array $input): array
     $category = cleanCatalogValue((string) ($input['category'] ?? ''));
     $itemCode = cleanCatalogValue((string) ($input['item_code'] ?? ''));
     $rawPrice = cleanCatalogValue((string) ($input['price'] ?? ''));
-    if ($barcode === '' || $name === '' || $rawPrice === '' || !is_numeric($rawPrice) || (float) $rawPrice < 0) {
+    $price = catalogMoney($rawPrice);
+    if ($barcode === '' || isScientificBarcode($barcode) || $name === '' || $price === null) {
         throw new RuntimeException('Enter a barcode, product name, and valid non-negative price.');
     }
-    $price = number_format((float) $rawPrice, 2, '.', '');
     $item = compact('barcode', 'name', 'uom', 'category', 'price');
     $item['item_code'] = $itemCode;
     return $item;
@@ -2633,18 +2700,19 @@ function catalogItemFromInput(array $input): array
 
 function writeCatalogItemLine($handle, array $item): void
 {
-    fputcsv($handle, [
+    if (fputcsv($handle, [
         $item['barcode'],
         $item['name'],
         $item['uom'],
         $item['category'],
         $item['price'],
         $item['item_code'],
-    ]);
+    ], ',', '"', '') === false) throw new RuntimeException('Catalog write failed.');
 }
 
 function mutateCatalogItem(string $barcode, ?array $replacement): bool
 {
+    catalogLock();
     $path = activeCatalogPath();
     $staged = __DIR__ . '/.catalog-' . bin2hex(random_bytes(8)) . '.tmp';
     $out = fopen($staged, 'wb');
@@ -2685,13 +2753,10 @@ function mutateCatalogItem(string $barcode, ?array $replacement): bool
     } finally {
         fclose($out);
     }
-    @chmod($staged, 0644);
-    if (!@rename($staged, $path)) {
-        @unlink($path);
-        if (!@rename($staged, $path)) {
-            @unlink($staged);
-            throw new RuntimeException('The catalog file could not be replaced.');
-        }
+    try {
+        publishCatalogFile($staged, $path);
+    } finally {
+        if (is_file($staged)) @unlink($staged);
     }
     $other = substr($path, -4) === '.csv' ? __DIR__ . '/catalog.txt' : __DIR__ . '/catalog.csv';
     @unlink($other);
@@ -2804,7 +2869,7 @@ function validatePromo(array $fields): array
     $value = '';
     $buy = '';
     $take = '';
-    $raw = str_replace([',', "\u{20B1}", '%', ' '], '', $get('value'));
+    $raw = catalogMoney(rtrim($get('value'), '%'));
     if ($type === 'buy_take') {
         $buyQty = (int) $get('buy');
         $takeQty = (int) $get('take');
@@ -3031,6 +3096,9 @@ function designFields(): array
         'logo_scale_percent' => ['label' => 'Logo size', 'type' => 'range', 'default' => 100, 'min' => 50, 'max' => 250, 'step' => 5, 'group' => 'idle'],
         'store_name' => ['label' => 'Store name over videos', 'type' => 'text', 'default' => '', 'group' => 'idle'],
         'video_shows_logo' => ['label' => 'Show the logo instead of the store name', 'type' => 'bool', 'default' => false, 'group' => 'idle'],
+        // App v7 and newer: videos fill the banner area beside the clock, logo and
+        // date sidebar, cropped like photos. Older apps ignore the key.
+        'video_with_sidebar' => ['label' => 'Play videos beside the sidebar, like photos', 'type' => 'bool', 'default' => false, 'group' => 'idle'],
         'marquee_bg_color' => ['label' => 'Background', 'type' => 'color', 'default' => '#000000', 'group' => 'marquee'],
         'marquee_text_color' => ['label' => 'Text', 'type' => 'color', 'default' => '#FFFFFF', 'group' => 'marquee'],
         'image_display_seconds' => ['label' => 'Each image shows for', 'type' => 'int', 'default' => 12, 'min' => 1, 'max' => 86400, 'unit' => 'seconds', 'group' => 'timing'],
@@ -3255,7 +3323,7 @@ function sourceDefaults(): array
         'url' => '', 'header' => '', 'format' => 'csv', 'records' => '',
         'read' => 'table', 'table' => '', 'filter' => '', 'query' => '',
         'map' => array_fill_keys(array_keys(catalogFieldLabels()), ''),
-        'price_unit' => 'peso', 'add_vat' => false, 'encoding' => 'auto',
+        'file_layout' => 'headers', 'price_unit' => 'peso', 'decimal_format' => 'auto', 'add_vat' => false, 'encoding' => 'auto',
         'schedule' => '15', 'daily_at' => '06:00', 'mode' => 'replace', 'notify' => true, 'max_drop' => 50,
         'saved_at' => 0,
     ];
@@ -3407,7 +3475,11 @@ function sourceConfigFromInput(array $in, array $old): array
     foreach (catalogFieldLabels() as $field => $label) {
         $c['map'][$field] = sourceText($map, $field, 200, 'The ' . $label . ' column');
     }
-    $c['price_unit'] = ($in['price_unit'] ?? '') === 'cent' ? 'cent' : 'peso';
+    $c['file_layout'] = $c['kind'] === 'file' && in_array($in['file_layout'] ?? '', ['pipe_list','csv_list'], true)
+        ? $in['file_layout'] : 'headers';
+    $c['price_unit'] = in_array($in['price_unit'] ?? '', ['cent','tenths','thousandths','ten_thousandths'], true)
+        ? $in['price_unit'] : 'peso';
+    $c['decimal_format'] = in_array($in['decimal_format'] ?? '', ['dot','comma'], true) ? $in['decimal_format'] : 'auto';
     $c['add_vat'] = !empty($in['add_vat']);
     $c['encoding'] = in_array($in['encoding'] ?? '', ['auto', 'utf-8', 'windows-1252'], true) ? $in['encoding'] : 'auto';
 
@@ -3469,6 +3541,7 @@ function sourceRequire(array $c, string $stage): void
         $need($c['read'] !== 'query' || $c['query'] !== '', 'Type the query that returns the products.');
     }
     if ($stage === 'map') {
+        if ($kind === 'file' && ($c['file_layout'] ?? 'headers') !== 'headers') importPositions($c['map']);
         foreach (['barcode', 'name', 'price'] as $field) {
             $need($c['map'][$field] !== '', 'Choose the column that holds the ' . strtolower(catalogFieldLabels()[$field]) . '.');
         }
@@ -3856,21 +3929,16 @@ function sourceBarcode(string $value): string
 /** The selling price as 0.00 after the unit and VAT settings, or null when it is not a usable price. */
 function sourcePrice(string $value, array $c): ?string
 {
-    $value = str_replace(' ', '', trim($value));
-    // "10,50" (one comma, one or two digits after it) is a decimal comma; "1,250" is a thousands separator.
-    $value = preg_match('/^[^,.]*\d,\d{1,2}$/', $value) ? str_replace(',', '.', $value) : str_replace(',', '', $value);
-    $clean = (string) preg_replace('/^(?:php|p|\$|\x{20B1})\s*/iu', '', $value);
-    if (!is_numeric($clean)) {
-        return null;
+    $places = ['tenths'=>1, 'cent'=>2, 'thousandths'=>3, 'ten_thousandths'=>4][$c['price_unit']] ?? 0;
+    if ($places && !$c['add_vat'] && (($c['file_layout'] ?? 'headers') !== 'headers' || ctype_digit(trim($value)))) {
+        return catalogImportPrice($value, $places);
     }
-    if ($c['price_unit'] === 'peso' && !$c['add_vat']) {
-        $price = catalogPriceFromCell($clean);   // decimal rounding, no floating point drift
-        return is_numeric($price) && (float) $price >= 0 ? $price : null;
-    }
+    if ($places && ($c['file_layout'] ?? 'headers') !== 'headers' && !ctype_digit(trim($value))) return null;
+    $clean = catalogDecimal($value, $c['decimal_format'] ?? 'auto');
+    if ($clean === null) return null;
+    if ($c['price_unit'] === 'peso' && !$c['add_vat']) return catalogMoney($clean);
     $amount = (float) $clean;
-    if ($c['price_unit'] === 'cent') {
-        $amount /= 100;
-    }
+    if ($places) $amount /= 10 ** $places;
     if ($c['add_vat']) {
         $amount *= 1.12;
     }
@@ -3939,7 +4007,7 @@ function sourceCheckColumns(array $c, array $columns): void
 function sourceRead(array $c, int $limit, callable $onRow, bool $mappedOnly = false): array
 {
     if ($c['kind'] === 'file') {
-        return sourceReadTable(sourceLocalFile($c['file'], ['csv', 'txt', 'xlsx', 'xls']), $c, $limit, $onRow);
+        return sourceReadTable(sourceLocalFile($c['file'], ['csv', 'txt', 'psv', 'pipe', 'dat', 'xlsx', 'xls']), $c, $limit, $onRow);
     }
     if ($c['kind'] === 'url') {
         return sourceReadUrl($c, $limit, $onRow);
@@ -4014,7 +4082,11 @@ function sourceReadTable(string $path, array $c, int $limit, callable $onRow): a
     $header = null;
     $scanned = 0;
     $count = 0;
-    $each = static function (array $cells) use (&$header, &$scanned, &$count, $limit, $c, $onRow): bool {
+    $layout = $c['file_layout'] ?? 'headers';
+    $each = static function (array $cells) use (&$header, &$scanned, &$count, $limit, $c, $onRow, $layout): bool {
+        if ($header === null && $layout !== 'headers') {
+            $header = array_map('strval', range(1, count($cells)));
+        }
         if ($header === null) {
             // The first row with two or more filled cells is the header.
             if (++$scanned <= 10 && count(array_filter($cells, static function ($cell): bool { return trim((string) $cell) !== ''; })) >= 2) {
@@ -4034,6 +4106,7 @@ function sourceReadTable(string $path, array $c, int $limit, callable $onRow): a
     };
     $extension = strtolower(pathinfo($path, PATHINFO_EXTENSION));
     if (in_array($extension, ['xlsx', 'xls'], true)) {
+        if ($layout !== 'headers') throw new RuntimeException('Choose a text file for a list without a header.');
         $reader = excelWorkbookKind($path) === 'xls' ? xlsRowReader($path) : xlsxRowReader($path);
         try {
             $reader(static function (array $cells) use ($each): void {
@@ -4061,6 +4134,8 @@ function sourceReadTable(string $path, array $c, int $limit, callable $onRow): a
                     $delimiter = $candidate;
                 }
             }
+            if ($layout !== 'headers') $delimiter = $layout === 'pipe_list' ? '|' : ',';
+            if (substr($sample, 0, 3) === "\xEF\xBB\xBF") fseek($handle, 3);
             while (($cells = fgetcsv($handle, 0, $delimiter, '"', '')) !== false) {
                 if ($cells === [null]) {
                     continue;
@@ -4277,7 +4352,7 @@ function sourceGuessMap(array $columns, array $current): array
     return $map;
 }
 
-/** "SQL Server · POS-PC\SQLEXPRESS · POSDB": where the products come from, for the status line. */
+/** "SQL Server – POS-PC\SQLEXPRESS – POSDB": where the products come from, for the status line. */
 function sourceDescribe(array $c): string
 {
     $parts = [sourceKinds()[$c['kind']]['label']];
@@ -4296,7 +4371,7 @@ function sourceDescribe(array $c): string
     if (sourceIsDatabase($c['kind'])) {
         $parts[] = $c['read'] === 'query' ? 'custom query' : $c['table'];
     }
-    return implode(' · ', array_filter($parts, 'strlen'));
+    return implode(' – ', array_filter($parts, 'strlen'));
 }
 
 /** When the scheduler should sync next (a timestamp), or null when it never syncs by itself. */
@@ -4405,7 +4480,7 @@ function catalogSourceSync(bool $force, string $trigger): array
         }
         $unchangedFile = false;
         if ($c['kind'] === 'file') {
-            $path = sourceLocalFile($c['file'], ['csv', 'txt', 'xlsx', 'xls']);
+            $path = sourceLocalFile($c['file'], ['csv', 'txt', 'psv', 'pipe', 'dat', 'xlsx', 'xls']);
             $fileSignature = $path . '|' . filemtime($path) . '|' . filesize($path);
             // Nothing to do while the export file is the one already synced.
             $unchangedFile = !$force && !empty($state['ok']) && ($state['file_sig'] ?? '') === $fileSignature
@@ -4425,6 +4500,10 @@ function catalogSourceSync(bool $force, string $trigger): array
                     . ($stats['rows'] > 0 ? ' (' . number_format($stats['rows']) . ' rows read: ' . $skipped . ')' : '')
                     . '. The current catalog was kept.');
             }
+            if ($c['mode'] !== 'merge' && ($stats['price'] || $stats['name'] || $stats['barcode'])) {
+                throw new RuntimeException('Replacement stopped. Correct the invalid products or use merge mode. ' . $skipped);
+            }
+            catalogLock();
             $current = activeCatalogPath();
             $source = $export['path'];
             $total = $stats['items'];
@@ -4444,14 +4523,7 @@ function catalogSourceSync(bool $force, string $trigger): array
             $changed = !is_file($current) || basename($current) !== 'catalog.csv'
                 || hash_file('sha256', $current) !== hash_file('sha256', $source);
             if ($changed) {
-                @chmod($source, 0644);
-                $target = __DIR__ . '/catalog.csv';
-                if (!@rename($source, $target)) {
-                    @unlink($target);
-                    if (!@rename($source, $target)) {
-                        throw new RuntimeException('catalog.csv could not be replaced. Is it open in another program?');
-                    }
-                }
+                publishCatalogFile($source, __DIR__ . '/catalog.csv');
                 @unlink(__DIR__ . '/catalog.txt');
                 if ($c['notify']) {
                     try {
@@ -4506,6 +4578,7 @@ function catalogSourceSync(bool $force, string $trigger): array
     } catch (Throwable $ignored) {
         // The sync itself is done; only its status line is out of date.
     }
+    if ($trigger !== 'manual' && (!$result['ok'] || $result['changed'])) portalLog('pos_sync', $result['message']);
     flock($lock, LOCK_UN);
     fclose($lock);
     return $result;
@@ -4519,6 +4592,12 @@ function catalogSourceSync(bool $force, string $trigger): array
 function catalogSourceCli(array $argv): int
 {
     @touch(SOURCE_TICK_FILE);
+    // Watched folders ride on the same once-a-minute tick; reading a folder
+    // listing is cheap when nothing has changed.
+    $watch = watchFoldersSync('schedule');
+    if ($watch['changed'] || !$watch['ok']) {
+        fwrite($watch['ok'] ? STDOUT : STDERR, date('Y-m-d H:i:s') . '  Folders: ' . $watch['message'] . "\n");
+    }
     $c = sourceConfig();
     $now = in_array('--now', $argv, true);
     if (!$c['enabled'] && !$now) {
@@ -4568,7 +4647,7 @@ function outputSourceProbe(): void
                 $columns = sourceRead($c, 50, static function () use (&$rows): void {
                     $rows++;
                 });
-                $file = $c['kind'] === 'file' ? sourceLocalFile($c['file'], ['csv', 'txt', 'xlsx', 'xls']) : '';
+                $file = $c['kind'] === 'file' ? sourceLocalFile($c['file'], ['csv', 'txt', 'psv', 'pipe', 'dat', 'xlsx', 'xls']) : '';
                 $out = ['ok' => true, 'columns' => $columns, 'message' => ($file !== ''
                     ? 'Found ' . basename($file) . ' (' . humanBytes((int) filesize($file)) . ', changed ' . date('M j, Y g:i A', (int) filemtime($file)) . ')'
                     : 'The web address answered') . ' with ' . count($columns) . ' columns.'];
@@ -4621,6 +4700,7 @@ if (!is_array($config)) {
     $config = [];
 }
 $slots = slots();
+$role = portalRole();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     try {
@@ -4650,6 +4730,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 throw new RuntimeException('The folder is not writable. Set folder permissions in cPanel and try again.');
             }
             @chmod(CONFIG_FILE, 0640);
+            $_SESSION['actor'] = 'admin';
             $_SESSION['authenticated'] = true;
             session_regenerate_id(true);
             setFlash('Password created. The upload portal is ready.');
@@ -4658,10 +4739,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if ($configured && $action === 'login') {
             $password = isset($_POST['password']) ? (string) $_POST['password'] : '';
-            $hash = isset($config['password_hash']) ? (string) $config['password_hash'] : '';
+            $name = strtolower(trim((string)($_POST['username'] ?? ''))) ?: 'admin';
+            $hash = $name === 'admin' ? (string)($config['password_hash'] ?? '') : (portalUser($name)['hash'] ?? '');
             if ($hash === '' || !password_verify($password, $hash)) {
-                throw new RuntimeException('Incorrect password.');
+                throw new RuntimeException('Incorrect username or password.');
             }
+            $_SESSION['actor'] = $name;
+            $_SESSION['login_key'] = hash('sha256', $hash);
             $_SESSION['authenticated'] = true;
             session_regenerate_id(true);
             setFlash('Signed in.');
@@ -4669,7 +4753,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         if ($action === 'logout') {
-            unset($_SESSION['authenticated']);
+            $_SESSION = [];
             session_regenerate_id(true);
             setFlash('Signed out.');
             redirectHome();
@@ -4679,9 +4763,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             throw new RuntimeException('Sign in to manage files.');
         }
 
+        if (!portalCan($role, $action, (string)($_POST['slot'] ?? ''))) {
+            throw new RuntimeException('Your portal account cannot perform this action.');
+        }
+        if ($action === 'catalog_preview') previewCatalogImport();
+        if (in_array($action, ['portal_settings','add_user','delete_user'], true)) {
+            portalPreferences($action, $_POST);
+            redirectHome();
+        }
+
         if ($action === 'manual_item') {
             $updated = upsertCatalogItem($_POST);
-            setFlash($updated ? 'Catalog item updated.' : 'Catalog item added.');
+            setFlash(($updated ? 'Updated ' : 'Added ') . $_POST['barcode'] . ' at ₱' . catalogMoney((string)$_POST['price']) . '.');
             redirectHome();
         }
 
@@ -4756,9 +4849,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             redirectHome();
         }
 
+        if ($action === 'save_watch_folders') {
+            $watch = watchConfigFromInput($_POST);
+            saveWatchConfig($watch);
+            if ($watch['mode'] === 'off') {
+                setFlash('Watched folders turned off. Media already published from folders stays and can be managed here.');
+            } else {
+                session_write_close();
+                $result = watchFoldersSync('save');
+                session_start();
+                setFlash('Folders saved. ' . $result['message'], $result['ok'] ? 'success' : 'error');
+            }
+            redirectHome();
+        }
+
+        if ($action === 'watch_sync') {
+            session_write_close();   // copying large videos must not hold up the rest of the portal
+            $result = watchFoldersSync('manual');
+            session_start();
+            setFlash($result['message'], $result['ok'] ? 'success' : 'error');
+            redirectHome();
+        }
+
         if ($action === 'request_sync') {
             $scope = (string) ($_POST['scope'] ?? '');
-            requestDeviceSync($scope);
+            requestDeviceSync($scope, trim((string)($_POST['target'] ?? '')));
             setFlash(DEVICE_SYNC_SCOPES[$scope] . ' requested. '
                 . ($scope === 'app'
                     ? 'Scanners that are on and connected show the update prompt within a few seconds.'
@@ -4896,10 +5011,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $slot = $slots[$slotKey];
 
         if ($action === 'remove') {
+            if ($slotKey === 'catalog') catalogLock();
             if ($slotKey === 'display_media' && isset($_POST['file'])) {
                 $name = basename(str_replace('\\', '/', (string) $_POST['file']));
                 if (!isSupportedScheduleMediaName($name)) {
                     throw new RuntimeException('Choose a valid uploaded media file.');
+                }
+                if (isset(watchedMediaNames()[$name])) {
+                    throw new RuntimeException($name . ' comes from a watched folder. Delete it from the folder to remove it.');
                 }
                 @unlink(__DIR__ . '/' . $name);
                 unregisterScheduledMedia($name);
@@ -4925,6 +5044,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $newName = basename(str_replace('\\', '/', trim((string) ($_POST['new_name'] ?? ''))));
             if (!isSupportedScheduleMediaName($oldName) || !is_file(__DIR__ . '/' . $oldName)) {
                 throw new RuntimeException('Choose a valid uploaded media file.');
+            }
+            if (isset(watchedMediaNames()[$oldName])) {
+                throw new RuntimeException($oldName . ' comes from a watched folder. Rename the file in the folder instead.');
             }
             if (!isDisplayMediaName($newName) || !isSupportedScheduleMediaName($newName)) {
                 throw new RuntimeException('Rename the file to [3CODE_]MMDDYY[_SECONDS].ext, like 010126_20.mp4 or 000_010126_20.png.');
@@ -5012,7 +5134,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             if ($slotKey === 'catalog') {
                 $mergeCatalog = isset($_POST['catalog_mode']) && $_POST['catalog_mode'] === 'merge';
-                $catalogStats = replaceCatalogUpload($tempPath, $originalName, $targetName, $mergeCatalog);
+                $catalogStats = replaceCatalogUpload($tempPath, $originalName, $targetName, $mergeCatalog, $_POST);
                 $targetName = $catalogStats['target'];
             } elseif (replaceUpload($targetName, $tempPath, $slotKey)) {
                 $compressedCount++;
@@ -5050,6 +5172,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $message .= ' It replaced the previous catalog of ' . number_format($catalogStats['previous']) . ' items.';
                 }
             }
+            if ($catalogStats['duplicates']) $message .= ' Kept the first valid row for each barcode. Ignored '
+                . $catalogStats['duplicates'] . ' duplicates.';
             if ($catalogStats['scientific'] > 0) {
                 $message .= ' Skipped ' . number_format($catalogStats['scientific'])
                     . ' rows whose barcode is in scientific notation (e.g. 4.80653E+11), usually caused by saving the CSV in Excel.'
@@ -5074,6 +5198,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $authenticated = !empty($_SESSION['authenticated']);
+if (isset($_GET['overview_status'])) {
+    header('Content-Type: application/json');
+    header('Cache-Control: no-store');
+    if (!$authenticated) {
+        http_response_code(403);
+        exit;
+    }
+    $summary = scannerStatus();
+    echo json_encode(['online'=>$summary['online'], 'total'=>count($summary['devices'])]);
+    exit;
+}
 $catalogQuery = isset($_GET['q']) ? trim((string) $_GET['q']) : '';
 $catalogPageNumber = max(1, isset($_GET['page']) ? (int) $_GET['page'] : 1);
 
@@ -5089,7 +5224,8 @@ if (isset($_GET['scanner_status'])) {
         http_response_code(401);
         exit;
     }
-    echo renderScannerStatus(scannerStatus());
+    echo '<section class="card">' . renderScannerStatus(scannerStatus()) . '</section>';
+    renderJobHistory();
     exit;
 }
 
@@ -5157,13 +5293,34 @@ $catalogView = $authenticated ? catalogPage($catalogQuery, $catalogPageNumber, C
 $editBarcode = isset($_GET['edit']) ? preg_replace('/\s+/', '', (string) $_GET['edit']) : '';
 $editingItem = $authenticated && $editBarcode !== '' ? findCatalogItem($editBarcode) : null;
 $appUpdateInfo = $authenticated ? appUpdateInfo() : ['version' => '', 'changes' => ''];
-$sourceConfig = $authenticated ? sourceConfig() : sourceDefaults();
+$sourceConfig = $role === 'admin' ? sourceConfig() : sourceDefaults();
 $sourceState = $authenticated ? sourceState() : [];
 $sourceReady = $authenticated && sourceConfigured($sourceConfig);
 $idleMediaOrder = $authenticated ? effectiveMediaOrder() : [];
 // Which tab opens first: jump to Catalog when editing an item or searching,
 // otherwise let the browser restore the last-used tab (JS/localStorage).
 $forcedTab = ($editingItem || $catalogQuery !== '') ? 'catalog' : ($editingPromo ? 'promos' : '');
+$storeName = $authenticated ? portalSetting('store', 'My store') : '';
+$sections = [
+    'overview'=>['Overview','home','Workspace'],
+    'catalog'=>['Product catalog','box',''],
+    'promos'=>['Promotions','tag',''],
+    'media'=>['Display media','image','Display'],
+    'design'=>['Design','palette',''],
+    'scanners'=>['Scanners','scan','Operations'],
+    'source'=>['Data source','database',''],
+    'devices'=>['App update','download',''],
+    'activity'=>['Reports','activity',''],
+    'settings'=>['Settings','settings',''],
+];
+if ($role !== 'admin') unset($sections['source'], $sections['settings'], $sections['devices']);
+// Marketing and viewer accounts see the products but not the controls that change them.
+$canEditCatalog = portalCan($role, 'manual_item');
+if ($authenticated) {
+    $scannerList = scannerStatus();
+    $portalDatabase = portalDb();
+}
+
 ?>
 <!doctype html>
 <html lang="en" data-theme="light">
@@ -5172,8 +5329,9 @@ $forcedTab = ($editingItem || $catalogQuery !== '') ? 'catalog' : ($editingPromo
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="light dark">
     <meta name="robots" content="noindex, nofollow">
-    <title>Price Verifier Content</title>
+    <title>Price Verifier – Store portal</title>
     <link rel="stylesheet" href="<?= h(asset('assets/app.css')) ?>">
+    <link rel="stylesheet" href="<?= h(asset('assets/studio.css')) ?>">
     <?php if (is_file(__DIR__ . '/logo.png')): ?>
         <link rel="icon" href="logo.png">
     <?php endif; ?>
@@ -5190,17 +5348,29 @@ $forcedTab = ($editingItem || $catalogQuery !== '') ? 'catalog' : ($editingPromo
         })();
     </script>
 </head>
-<body>
+<body class="<?= $authenticated ? 'workspace' : 'welcome' ?>" data-role="<?= h($role) ?>">
 <header class="site-header">
     <div class="header-inner">
         <div class="brand">
-            <span class="brand-mark"><?= icon('tag') ?></span>
+            <?php if ($authenticated): ?>
+                <button class="icon-btn nav-trigger" type="button" aria-controls="navigation" aria-expanded="false" aria-label="Open navigation"><?= icon('list') ?></button>
+            <?php endif; ?>
+            <span class="brand-mark"><?= icon('scan') ?></span>
             <div class="brand-text">
-                <h1>Price Verifier Content</h1>
-                <p class="subtle">Catalog &amp; display media</p>
+                <h1>Price Verifier</h1>
+                <p class="subtle"><?= $authenticated ? h($storeName) : 'Store portal' ?></p>
             </div>
         </div>
+        <?php if ($authenticated): ?>
+        <nav class="tabs" id="navigation" role="tablist" aria-label="Sections" aria-orientation="vertical">
+            <?php foreach ($sections as $id=>[$label,$symbol,$group]): ?>
+                <?php if ($group): ?><span class="section-label" role="presentation"><?= h($group) ?></span><?php endif; ?>
+                <button type="button" class="tab-btn" data-tab="<?= $id ?>" role="tab" aria-controls="tab-<?= $id ?>"><?= icon($symbol) ?><?= h($label) ?></button>
+            <?php endforeach; ?>
+        </nav>
+        <?php endif; ?>
         <div class="header-actions">
+            <?php if ($authenticated): ?><div class="identity"><span><?= h(strtoupper(substr($_SESSION['actor'] ?? 'admin',0,1))) ?></span><div><?= h($_SESSION['actor'] ?? 'admin') ?><small><?= h(ucfirst($role)) ?></small></div></div><?php endif; ?>
             <button class="icon-btn" type="button" data-theme-toggle aria-label="Switch theme">
                 <span data-theme-icon="light" hidden><?= icon('sun') ?></span>
                 <span data-theme-icon="dark" hidden><?= icon('moon') ?></span>
@@ -5218,6 +5388,7 @@ $forcedTab = ($editingItem || $catalogQuery !== '') ? 'catalog' : ($editingPromo
         </div>
     </div>
 </header>
+<?php if ($authenticated): ?><button type="button" class="nav-shade" aria-label="Close navigation"></button><?php endif; ?>
 <main>
     <?php if ($flash): ?>
         <div class="notice <?= h($flash['type']) ?>" role="status">
@@ -5226,11 +5397,20 @@ $forcedTab = ($editingItem || $catalogQuery !== '') ? 'catalog' : ($editingPromo
         </div>
     <?php endif; ?>
 
+    <?php if (!$authenticated): ?>
+    <div class="entry-art">
+        <div class="section-label">Price Verifier &nbsp; / &nbsp; Server</div>
+        <h2 class="page-title">Your store, <br>in sync</h2>
+        <p>Manage product prices, promotions and scanner displays from one place</p>
+        <div class="barcode-art" aria-hidden="true"></div>
+    </div>
+    <?php endif; ?>
+
     <?php if (!$configured): ?>
         <section class="panel">
             <span class="panel-icon"><?= icon('lock') ?></span>
-            <h2>Create upload password</h2>
-            <p class="subtle">Set the password your client will use to manage verifier content.</p>
+            <h2>Set up your portal</h2>
+            <p class="subtle">Choose a password for the admin account</p>
             <form method="post">
                 <input type="hidden" name="csrf" value="<?= h(csrfToken()) ?>">
                 <input type="hidden" name="action" value="setup">
@@ -5247,11 +5427,13 @@ $forcedTab = ($editingItem || $catalogQuery !== '') ? 'catalog' : ($editingPromo
     <?php elseif (!$authenticated): ?>
         <section class="panel">
             <span class="panel-icon"><?= icon('lock') ?></span>
-            <h2>Sign in</h2>
-            <p class="subtle">Manage the files used by the price verifier display.</p>
+            <h2>Welcome back</h2>
+            <p class="subtle">Sign in to your store portal</p>
             <form method="post">
                 <input type="hidden" name="csrf" value="<?= h(csrfToken()) ?>">
                 <input type="hidden" name="action" value="login">
+                <label for="username">Username</label>
+                <input id="username" name="username" type="text" value="admin" autocomplete="username" required>
                 <label for="password">Password</label>
                 <input id="password" name="password" type="password" required autofocus
                        autocomplete="current-password">
@@ -5261,194 +5443,24 @@ $forcedTab = ($editingItem || $catalogQuery !== '') ? 'catalog' : ($editingPromo
 
     <?php else: ?>
         <div class="page-intro">
-            <h2>Verifier files</h2>
-            <p class="subtle">Upload a file to replace the current version. Images are resized and recompressed
-                automatically; videos are compressed only when this hosting account has ffmpeg enabled.</p>
+            <div>
+                <p class="section-label"><?= h($storeName) ?> &nbsp; / &nbsp; <span data-section>Workspace</span></p>
+                <h2 class="page-title" data-heading>Store overview</h2>
+            </div>
+            <div class="header-tools">
+                <button type="button" class="secondary js-only" data-command><?= icon('search') ?> Jump to <kbd>Ctrl K</kbd></button>
+                <span class="status-pill active" data-live-count><?= $scannerList['online'] ?> online</span>
+            </div>
         </div>
-
-        <nav class="tabs" role="tablist" aria-label="Sections">
-            <button type="button" class="tab-btn" data-tab="media" role="tab" aria-controls="tab-media">Display media</button>
-            <button type="button" class="tab-btn" data-tab="catalog" role="tab" aria-controls="tab-catalog">Catalog</button>
-            <button type="button" class="tab-btn" data-tab="source" role="tab" aria-controls="tab-source">Data source</button>
-            <button type="button" class="tab-btn" data-tab="promos" role="tab" aria-controls="tab-promos">Promos</button>
-            <button type="button" class="tab-btn" data-tab="design" role="tab" aria-controls="tab-design">Design</button>
-            <button type="button" class="tab-btn" data-tab="devices" role="tab" aria-controls="tab-devices">App update</button>
-            <button type="button" class="tab-btn" data-tab="scanners" role="tab" aria-controls="tab-scanners">Scanners</button>
-        </nav>
+        <?php require __DIR__ . '/lib/panel.php'; ?>
 
         <!-- ============================== Display media ============================== -->
-        <div class="tab-panel active" id="tab-media" data-tab="media" role="tabpanel">
+        <div class="tab-panel" id="tab-media" data-tab="media" role="tabpanel">
             <div class="grid">
-                <?php foreach ($slots as $slotKey => $slot): ?>
-                    <?php
-                    $files = currentFiles($slot);
-                    if (!$files) {
-                        $statusText = 'No file uploaded';
-                    } elseif (count($files) > 1) {
-                        $statusText = count($files) . ' files uploaded';
-                    } else {
-                        $statusText = $files[0]['name'] . ' · ' . humanBytes($files[0]['size']);
-                    }
-                    if ($slotKey === 'marquee') {
-                        $marqueeMessage = marqueeText();
-                        if ($files) {
-                            $statusText = $marqueeMessage === '' ? 'Empty: scrolling bar hidden' : $marqueeMessage;
-                        } else {
-                            $statusText = 'No message set';
-                        }
-                    }
-                    ?>
-                    <details class="card"<?= $files ? ' data-has-file="1"' : '' ?>>
-                        <summary class="card-head">
-                            <span class="card-head-main">
-                                <span class="slot-icon"><?= slotIcon($slotKey) ?></span>
-                                <span class="card-head-text">
-                                    <h2><?= h($slot['label']) ?></h2>
-                                    <span class="card-status" title="<?= h($statusText) ?>"><?= h($statusText) ?></span>
-                                </span>
-                            </span>
-                            <span class="card-head-right">
-                                <span class="chevron"><?= icon('chevron') ?></span>
-                            </span>
-                        </summary>
-                        <div class="card-body">
-                            <div class="card-meta">
-                                <span class="tag neutral"><?= h($slot['hint']) ?></span>
-                                <span class="subtle">Max <?= h(humanBytes(uploadLimit($slot))) ?></span>
-                            </div>
-                            <?php if (!$files): ?>
-                                <div class="file-empty">Nothing uploaded yet</div>
-                            <?php else: ?>
-                                <div class="file-list">
-                                    <?php foreach ($files as $file): ?>
-                                        <div class="file-row">
-                                            <span class="file-name"><?= h($file['name']) ?></span>
-                                            <span class="file-meta"><?= h(humanBytes($file['size'])) ?> &middot; <?= h(date('M j, Y H:i', $file['time'])) ?></span>
-                                        </div>
-                                    <?php endforeach; ?>
-                                </div>
-                            <?php endif; ?>
-
-                            <?php if (!empty($slot['format'])): ?>
-                                <div class="format-box">
-                                    <strong><?= $slotKey === 'catalog' ? 'Required catalog format' : 'Scheduled media format' ?></strong>
-                                    <code><?= h($slot['format']) ?></code>
-                                    <?php if ($slotKey === 'catalog'): ?>
-                                        <code>4800014141081,Bottled Water 1L,BTL,Beverages,28.00,ITEM-004</code>
-                                    <?php elseif (!empty($slot['example'])): ?>
-                                        <code class="wrap"><?= h($slot['example']) ?></code>
-                                    <?php endif; ?>
-                                </div>
-                            <?php endif; ?>
-
-                            <?php if ($slotKey === 'display_media'): ?>
-                                <?php foreach ([
-                                    ['kind' => 'image', 'label' => 'Scheduled images', 'accept' => '.jpg,.jpeg,.png,image/jpeg,image/png', 'button' => 'Upload images'],
-                                    ['kind' => 'video', 'label' => 'Scheduled videos', 'accept' => '.mp4,video/mp4', 'button' => 'Upload videos'],
-                                ] as $group): ?>
-                                    <form method="post" enctype="multipart/form-data" data-upload>
-                                        <input type="hidden" name="csrf" value="<?= h(csrfToken()) ?>">
-                                        <input type="hidden" name="action" value="upload">
-                                        <input type="hidden" name="slot" value="<?= h($slotKey) ?>">
-                                        <input type="hidden" name="media_kind" value="<?= h($group['kind']) ?>">
-                                        <label for="up-<?= h($slotKey . '-' . $group['kind']) ?>"><?= h($group['label']) ?></label>
-                                        <input id="up-<?= h($slotKey . '-' . $group['kind']) ?>" name="upload[]" type="file"
-                                               accept="<?= h($group['accept']) ?>" multiple required>
-                                        <p class="subtle" data-file-status></p>
-                                        <div class="actions"><button class="primary" type="submit"><?= h($group['button']) ?></button></div>
-                                    </form>
-                                <?php endforeach; ?>
-                            <?php else: ?>
-                                <?php if ($slotKey === 'marquee'): ?>
-                                    <form method="post">
-                                        <input type="hidden" name="csrf" value="<?= h(csrfToken()) ?>">
-                                        <input type="hidden" name="action" value="save_marquee">
-                                        <label for="marquee-text">Message</label>
-                                        <textarea id="marquee-text" name="marquee_text" rows="3" maxlength="2000"
-                                                  placeholder="Type the message that scrolls along the bottom of the scanner"><?= h($marqueeMessage) ?></textarea>
-                                        <p class="subtle">Leave it empty and save to hide the scrolling bar on the scanners.</p>
-                                        <div class="actions"><button class="primary" type="submit">Save message</button></div>
-                                    </form>
-                                    <p class="or-divider"><span>or upload a text file</span></p>
-                                <?php endif; ?>
-                                <form method="post" enctype="multipart/form-data" data-upload<?php if ($slotKey === 'catalog'): ?>
-                                      data-catalog-upload<?= $catalogView && $catalogQuery === '' ? ' data-catalog-count="' . (int) $catalogView['total'] . '"' : '' ?><?php endif; ?>>
-                                    <input type="hidden" name="csrf" value="<?= h(csrfToken()) ?>">
-                                    <input type="hidden" name="action" value="upload">
-                                    <input type="hidden" name="slot" value="<?= h($slotKey) ?>">
-                                    <?php if ($slotKey === 'catalog'): ?>
-                                        <div class="choice-list" role="radiogroup" aria-label="What the upload does">
-                                            <label class="choice">
-                                                <input type="radio" name="catalog_mode" value="replace" checked>
-                                                <span><strong>Replace the whole catalog</strong>
-                                                    <small>The file becomes the full product list. Items that are not in the file are removed from the server.</small></span>
-                                            </label>
-                                            <label class="choice">
-                                                <input type="radio" name="catalog_mode" value="merge">
-                                                <span><strong>Add and update only</strong>
-                                                    <small>Items in the file are added, or updated when the barcode already exists. Everything else in the catalog stays.</small></span>
-                                            </label>
-                                        </div>
-                                    <?php endif; ?>
-                                    <label for="up-<?= h($slotKey) ?>"><?= $slotKey === 'catalog' ? 'Catalog file' : ($slotKey === 'marquee' ? 'Text file (.txt)' : 'Replace file') ?></label>
-                                    <input id="up-<?= h($slotKey) ?>" name="<?= !empty($slot['multiple']) ? 'upload[]' : 'upload' ?>"
-                                           type="file" accept="<?= h($slot['accept']) ?>" <?= !empty($slot['multiple']) ? 'multiple' : '' ?> required>
-                                    <p class="subtle" data-file-status></p>
-                                    <div class="actions"><button class="primary" type="submit">Upload</button></div>
-                                </form>
-                            <?php endif; ?>
-
-                            <?php if ($files): ?>
-                                <?php if ($slotKey === 'display_media'): ?>
-                                    <div class="manage-block">
-                                        <h3>Manage uploaded media</h3>
-                                        <?php foreach ($files as $file): ?>
-                                            <?php $fid = md5($file['name']); ?>
-                                            <div class="manage-item">
-                                                <form method="post">
-                                                    <input type="hidden" name="csrf" value="<?= h(csrfToken()) ?>">
-                                                    <input type="hidden" name="action" value="rename">
-                                                    <input type="hidden" name="slot" value="<?= h($slotKey) ?>">
-                                                    <input type="hidden" name="file" value="<?= h($file['name']) ?>">
-                                                    <label for="rename-<?= h($fid) ?>"><?= h($file['name']) ?>
-                                                        <a class="file-view" href="<?= h(rawurlencode($file['name'])) ?>" target="_blank" rel="noopener">View</a></label>
-                                                    <div class="field-row">
-                                                        <input id="rename-<?= h($fid) ?>" name="new_name" type="text"
-                                                               value="<?= h($file['name']) ?>" spellcheck="false" required>
-                                                        <button class="secondary btn-sm" type="submit">Rename</button>
-                                                    </div>
-                                                </form>
-                                                <form method="post" data-confirm="Remove <?= h($file['name']) ?>?">
-                                                    <input type="hidden" name="csrf" value="<?= h(csrfToken()) ?>">
-                                                    <input type="hidden" name="action" value="remove">
-                                                    <input type="hidden" name="slot" value="<?= h($slotKey) ?>">
-                                                    <input type="hidden" name="file" value="<?= h($file['name']) ?>">
-                                                    <div class="actions" style="margin-top:8px"><button class="danger btn-sm" type="submit">Remove file</button></div>
-                                                </form>
-                                            </div>
-                                        <?php endforeach; ?>
-                                    </div>
-                                <?php elseif ($slotKey === 'marquee'): ?>
-                                    <?php if ($marqueeMessage !== ''): ?>
-                                        <form method="post" data-confirm="Clear the scrolling message? Scanners will hide the scrolling bar after their next sync.">
-                                            <input type="hidden" name="csrf" value="<?= h(csrfToken()) ?>">
-                                            <input type="hidden" name="action" value="remove">
-                                            <input type="hidden" name="slot" value="<?= h($slotKey) ?>">
-                                            <div class="actions"><button class="danger btn-sm" type="submit">Clear message</button></div>
-                                        </form>
-                                    <?php endif; ?>
-                                <?php else: ?>
-                                    <form method="post" data-confirm="Remove the current <?= h(strtolower($slot['label'])) ?>?">
-                                        <input type="hidden" name="csrf" value="<?= h(csrfToken()) ?>">
-                                        <input type="hidden" name="action" value="remove">
-                                        <input type="hidden" name="slot" value="<?= h($slotKey) ?>">
-                                        <div class="actions"><button class="danger btn-sm" type="submit">Remove current file</button></div>
-                                    </form>
-                                <?php endif; ?>
-                            <?php endif; ?>
-                        </div>
-                    </details>
-                <?php endforeach; ?>
+                <?php renderWatchFolders($role); ?>
+                <?php foreach ($slots as $slotKey => $slot) {
+                    if ($slotKey !== 'catalog' && $slotKey !== 'app') renderUploadCard($slotKey, $slot);
+                } ?>
             </div>
 
             <dialog class="modal" id="media-modal">
@@ -5507,6 +5519,7 @@ $forcedTab = ($editingItem || $catalogQuery !== '') ? 'catalog' : ($editingPromo
 
         <!-- ================================= Catalog ================================ -->
         <div class="tab-panel" id="tab-catalog" data-tab="catalog" role="tabpanel">
+            <?php if ($canEditCatalog): ?>
             <dialog class="modal" id="item-modal" open<?= $editingItem ? ' data-autopopen="1"' : '' ?>>
                 <div class="modal-head">
                     <div>
@@ -5570,6 +5583,7 @@ $forcedTab = ($editingItem || $catalogQuery !== '') ? 'catalog' : ($editingPromo
                     </form>
                 </div>
             </dialog>
+            <?php endif; ?>
 
             <?php
             $catalogFile = activeCatalogPath();
@@ -5584,6 +5598,15 @@ $forcedTab = ($editingItem || $catalogQuery !== '') ? 'catalog' : ($editingPromo
                     <span>This catalog is synced from <?= h(sourceDescribe($sourceConfig)) ?> (<?= h(strtolower(sourceSchedules()[$sourceConfig['schedule']])) ?>).
                     <?= $sourceConfig['mode'] === 'replace' ? 'Changes made here are replaced at the next sync.' : 'Products from the source are updated at each sync; the others are kept.' ?></span></p>
             <?php endif; ?>
+            <?php $watchCatalog = watchPaths(watchConfig())['catalog']; ?>
+            <?php if ($watchCatalog !== ''): ?>
+                <p class="source-message is-info source-catalog-note"><?= icon('download') ?>
+                    <span>The newest product file saved in <code class="wrap"><?= h($watchCatalog) ?></code> is imported automatically when it changes.
+                    <?= watchConfig()['catalog_mode'] === 'replace' ? 'Edits made here are replaced when the next file is imported.'
+                        : 'Products in the next file are updated; the others are kept.' ?></span></p>
+            <?php endif; ?>
+            <?php if ($canEditCatalog) renderUploadCard('catalog', $slots['catalog'],
+                $catalogView && $catalogQuery === '' ? (int)$catalogView['total'] : null); ?>
             <section class="card catalog-card" data-catalog
                      data-page="<?= (int) $catalogView['page'] ?>"
                      data-pages="<?= (int) $catalogView['pages'] ?>"
@@ -5595,11 +5618,13 @@ $forcedTab = ($editingItem || $catalogQuery !== '') ? 'catalog' : ($editingPromo
                         <div>
                             <h2>Products</h2>
                             <p class="subtle"><?= h(basename($catalogFile)) ?><?php if ($catalogUpdated): ?>
-                                &middot; updated <time data-local datetime="<?= h(date('c', $catalogUpdated)) ?>"><?= h(date('M j, Y g:i A', $catalogUpdated)) ?></time>
+                                – updated <time data-local datetime="<?= h(date('c', $catalogUpdated)) ?>"><?= h(date('M j, Y g:i A', $catalogUpdated)) ?></time>
                             <?php endif; ?></p>
                         </div>
                     </div>
-                    <button class="primary js-only" type="button" data-open-add-item><?= icon('plus') ?> Add product</button>
+                    <?php if ($canEditCatalog): ?>
+                        <button class="primary js-only" type="button" data-open-add-item><?= icon('plus') ?> Add product</button>
+                    <?php endif; ?>
                 </div>
                 <div class="list-tools">
                     <form method="get" role="search">
@@ -5648,7 +5673,7 @@ $forcedTab = ($editingItem || $catalogQuery !== '') ? 'catalog' : ($editingPromo
                                         <span class="subtle">Check the spelling, or search with part of the barcode or name.</span>
                                     <?php else: ?>
                                         <strong>No products yet</strong>
-                                        <span class="subtle">Upload catalog.csv on the Display media tab, or add a product.</span>
+                                        <span class="subtle">Open Import products above or add a product.</span>
                                     <?php endif; ?>
                                 </div>
                             </td></tr>
@@ -5664,8 +5689,8 @@ $forcedTab = ($editingItem || $catalogQuery !== '') ? 'catalog' : ($editingPromo
                                     <td class="cell-code"><?= h($item['item_code']) ?></td>
                                     <td class="cell-price"><?= h(catalogPriceLabel($item['price'])) ?></td>
                                     <td class="actions-cell">
-                                        <a class="icon-btn row-edit" data-edit-item title="Edit" aria-label="Edit <?= h($item['name']) ?>"
-                                           href="?edit=<?= h(rawurlencode($item['barcode'])) ?>&amp;q=<?= h(rawurlencode($catalogQuery)) ?>&amp;page=<?= (int) $catalogView['page'] ?>"><?= icon('edit') ?></a>
+                                        <?php if ($canEditCatalog): ?><a class="icon-btn row-edit" data-edit-item title="Edit" aria-label="Edit <?= h($item['name']) ?>"
+                                           href="?edit=<?= h(rawurlencode($item['barcode'])) ?>&amp;q=<?= h(rawurlencode($catalogQuery)) ?>&amp;page=<?= (int) $catalogView['page'] ?>"><?= icon('edit') ?></a><?php endif; ?>
                                     </td>
                                 </tr>
                             <?php endforeach; ?>
@@ -5691,12 +5716,13 @@ $forcedTab = ($editingItem || $catalogQuery !== '') ? 'catalog' : ($editingPromo
             </section>
 
             <?php $customColumns = catalogCustomAliases(); $builtInColumns = catalogDefaultAliases(); ?>
+            <?php if ($canEditCatalog): ?>
             <section class="card">
                 <div class="card-head">
                     <div>
                         <h2>Column names</h2>
                         <p class="subtle">Header names accepted in catalog uploads (CSV, TXT and Excel). The built-in names always work.
-                            Add your own below, separated by commas &mdash; for example <em>Product Name</em>. Upper and lower case do not matter.</p>
+                            Add your own below, separated by commas &mdash; for example <strong>Product Name</strong>. Upper and lower case do not matter.</p>
                     </div>
                     <span class="tag neutral">Upload settings</span>
                 </div>
@@ -5718,8 +5744,10 @@ $forcedTab = ($editingItem || $catalogQuery !== '') ? 'catalog' : ($editingPromo
                     </div>
                 </form>
             </section>
+            <?php endif; ?>
         </div><!-- /tab-catalog -->
 
+        <?php if ($role === 'admin'): ?>
         <!-- ================================ Data source ================================ -->
         <?php
         $sourceKindList = sourceKinds();
@@ -5886,7 +5914,16 @@ $forcedTab = ($editingItem || $catalogQuery !== '') ? 'catalog' : ($editingPromo
                              data-placeholders="<?= h((string) json_encode(['access' => 'C:\\POS\\Data\\store.accdb', 'sqlite' => 'C:\\POS\\Data\\pos.db', 'file' => 'C:\\POS\\Export\\items*.csv'])) ?>">
                             <label for="source-file">File path on this server</label>
                             <input id="source-file" name="file" type="text" spellcheck="false" value="<?= h($sourceConfig['file']) ?>">
-                            <p class="subtle source-needs" data-for-kind="file">Put * in the name to take the newest matching file, like items_*.csv. CSV, TXT, XLSX or XLS.</p>
+                            <p class="subtle source-needs" data-for-kind="file">Put * in the name to take the newest matching file, like items_*.csv. CSV, TXT, PSV, DAT, PIPE, XLSX or XLS.</p>
+                        </div>
+                        <div class="source-field source-wide" data-kinds="file">
+                            <label for="source-layout">File layout</label>
+                            <select id="source-layout" name="file_layout">
+                                <?php foreach (['headers'=>'Column names in the first row', 'pipe_list'=>'Pipe ( | ) without a header', 'csv_list'=>'Comma without a header'] as $key=>$label): ?>
+                                    <option value="<?= $key ?>"<?= $sourceConfig['file_layout'] === $key ? ' selected' : '' ?>><?= h($label) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                            <p class="subtle">For a file without a header, enter column numbers starting at 1 in step 4. The first row is a product.</p>
                         </div>
                         <div class="source-field source-wide" data-kinds="<?= h($sourceKindsOf('url')) ?>">
                             <label for="source-url">Web address</label>
@@ -5976,7 +6013,16 @@ $forcedTab = ($editingItem || $catalogQuery !== '') ? 'catalog' : ($editingPromo
                             <label for="source-price-unit">Prices are stored in</label>
                             <select id="source-price-unit" name="price_unit">
                                 <option value="peso"<?= $sourceConfig['price_unit'] === 'peso' ? ' selected' : '' ?>>Pesos (14.75)</option>
-                                <option value="cent"<?= $sourceConfig['price_unit'] === 'cent' ? ' selected' : '' ?>>Centavos (1475)</option>
+                                <option value="cent"<?= $sourceConfig['price_unit'] === 'cent' ? ' selected' : '' ?>>Centavos (1475 becomes 14.75)</option>
+                                <?php foreach (['tenths'=>'Divide by 10', 'thousandths'=>'Divide by 1,000', 'ten_thousandths'=>'Divide by 10,000'] as $key=>$label): ?>
+                                    <option value="<?= $key ?>"<?= $sourceConfig['price_unit'] === $key ? ' selected' : '' ?>><?= $label ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                            <label for="source-decimal">Price notation</label>
+                            <select id="source-decimal" name="decimal_format">
+                                <?php foreach (['auto'=>'Automatic (10,50 or 10.50)', 'dot'=>'Decimal point (1,234.50)', 'comma'=>'Decimal comma (1.234,50)'] as $key=>$label): ?>
+                                    <option value="<?= $key ?>"<?= $sourceConfig['decimal_format'] === $key ? ' selected' : '' ?>><?= h($label) ?></option>
+                                <?php endforeach; ?>
                             </select>
                         </div>
                         <div>
@@ -6071,6 +6117,7 @@ GRANT CREATE SESSION TO pricecheck;
 GRANT SELECT ON pos.items TO pricecheck;</pre></details>
             </section>
         </div><!-- /tab-source -->
+        <?php endif; ?>
 
         <!-- ================================= Promos ================================= -->
         <?php
@@ -6164,7 +6211,7 @@ GRANT SELECT ON pos.items TO pricecheck;</pre></details>
                         <span class="catalog-icon promo-icon"><?= icon('tag') ?></span>
                         <div>
                             <h2>Promos &amp; special prices</h2>
-                            <p class="subtle">promos.csv &middot; <?= number_format($promoCounts['all']) ?> total &middot;
+                            <p class="subtle">promos.csv – <?= number_format($promoCounts['all']) ?> total –
                                 <span data-promo-active-count><?= number_format($promoCounts['active']) ?></span> active today</p>
                         </div>
                     </div>
@@ -6284,7 +6331,7 @@ GRANT SELECT ON pos.items TO pricecheck;</pre></details>
                                 <h2>Design</h2>
                                 <p class="subtle">Applies to every scanner that syncs with this server.
                                     <span data-design-count><?= count($design) ?></span> of <?= count(designFields()) ?> settings managed<?php if ($designUpdated): ?>
-                                    &middot; saved <time data-local datetime="<?= h(date('c', $designUpdated)) ?>"><?= h(date('M j, Y g:i A', $designUpdated)) ?></time><?php endif; ?></p>
+                                    – saved <time data-local datetime="<?= h(date('c', $designUpdated)) ?>"><?= h(date('M j, Y g:i A', $designUpdated)) ?></time><?php endif; ?></p>
                             </div>
                         </div>
                     </div>
@@ -6385,11 +6432,13 @@ GRANT SELECT ON pos.items TO pricecheck;</pre></details>
             </form>
         </div><!-- /tab-design -->
 
+        <?php if ($role === 'admin'): ?>
         <!-- ============================== App update ================================ -->
         <!-- Device registration is not managed here: authorized scanner serials are
              hard-coded in the Android app (DeviceAccess.ALLOWED_SERIALS). -->
         <div class="tab-panel" id="tab-devices" data-tab="devices" role="tabpanel">
             <div class="split">
+                <?php renderUploadCard('app', $slots['app']); ?>
                 <section class="card">
                     <div class="card-head">
                         <div>
@@ -6414,42 +6463,46 @@ GRANT SELECT ON pos.items TO pricecheck;</pre></details>
                 </section>
             </div>
         </div><!-- /tab-devices -->
+        <?php endif; ?>
 
         <div class="tab-panel" id="tab-scanners" data-tab="scanners" role="tabpanel">
+            <?php if (portalCan($role,'request_sync')): ?>
             <section class="card">
-                <div class="card-head">
-                    <div>
-                        <h2>Sync scanners now</h2>
-                        <p class="subtle">Scanners check in with this server every few seconds. Those that are on and connected start
-                            at once, in the background; the rest catch up when they reconnect or at their daily sync.
-                            Only files that changed are downloaded.</p>
-                    </div>
-                    <span class="tag">Force sync</span>
-                </div>
-                <div class="sync-choices">
-                    <?php foreach ([
-                        'items' => ['primary', 'Catalog, promos and design.'],
-                        'images' => ['secondary', 'Logo, banner, scheduled images and the scrolling message.'],
-                        'videos' => ['secondary', 'The idle video and scheduled videos.'],
-                        'app' => ['secondary', 'Scanners look for a new app version here and show the update prompt. Someone at the scanner taps Download to install it.'],
-                        'all' => ['secondary', 'Items, images and videos together.'],
-                    ] as $scope => [$buttonClass, $covers]): ?>
-                    <form method="post" class="sync-choice">
+                <div class="card-head"><h2>Send a request</h2><span class="tag neutral">24-hour queue</span></div>
+                <div class="card-body">
+                    <form method="post" class="inline-fields">
                         <input type="hidden" name="csrf" value="<?= h(csrfToken()) ?>">
                         <input type="hidden" name="action" value="request_sync">
-                        <input type="hidden" name="scope" value="<?= h($scope) ?>">
-                        <button class="<?= h($buttonClass) ?>" type="submit"><?= h(DEVICE_SYNC_SCOPES[$scope]) ?></button>
-                        <p class="subtle"><?= h($covers) ?></p>
+                        <label>Send to<select name="target"><option value="">All scanners</option>
+                            <?php foreach ($scannerList['devices'] as $d): if (($d['info']['protocol'] ?? 0) < 7) continue; ?>
+                                <option value="<?= h($d['serial']) ?>"><?= h($d['serial']) ?></option>
+                            <?php endforeach; ?>
+                        </select></label>
+                        <label>Task<select name="scope"><?php foreach (DEVICE_SYNC_SCOPES as $k=>$v): ?>
+                            <option value="<?= h($k) ?>"><?= h($v) ?></option><?php endforeach; ?>
+                        </select></label>
+                        <button type="submit" class="primary">Send request</button>
                     </form>
-                    <?php endforeach; ?>
+                    <p class="subtle">v7 scanners process requests in order. Earlier versions receive the latest broadcast only. Rebuild requires v7.</p>
                 </div>
-                <p class="subtle" style="margin-top:10px">Sync images, Sync videos and App update need the newest scanner app;
-                    an older app is marked "Needs app update" in the list below.</p>
             </section>
-            <section class="card" data-scanner-status>
-                <?= renderScannerStatus(scannerStatus()) ?>
-            </section>
+            <?php endif; ?>
+            <div data-scanner-status>
+                <section class="card"><?= renderScannerStatus($scannerList) ?></section>
+                <?php renderJobHistory(); ?>
+            </div>
         </div><!-- /tab-scanners -->
+    <?php endif; ?>
+    <?php if ($authenticated): ?>
+        <dialog class="jump-dialog" aria-label="Jump to a section">
+            <form method="dialog"><button class="icon-btn" aria-label="Close"><?= icon('close') ?></button></form>
+            <label for="jump-query">Jump to</label>
+            <input type="search" id="jump-query" placeholder="Find a section…" autocomplete="off">
+            <?php foreach ($sections as $id=>[$label,$symbol]): ?>
+                <button class="ghost" type="button" data-jump="<?= $id ?>"><?= icon($symbol) ?><?= h($label) ?></button>
+            <?php endforeach; ?>
+            <p hidden>No matching sections</p>
+        </dialog>
     <?php endif; ?>
 </main>
 <script>
@@ -6466,5 +6519,6 @@ GRANT SELECT ON pos.items TO pricecheck;</pre></details>
     };
 </script>
 <script src="<?= h(asset('assets/app.js')) ?>" defer></script>
+<script src="<?= h(asset('assets/studio.js')) ?>" defer></script>
 </body>
 </html>
